@@ -37,6 +37,7 @@ export function SyncExportView() {
 
   // Local file bind state
   const [boundFile, setBoundFile] = useState<string | null>(getBoundLocalFileName());
+  const [localFileError, setLocalFileError] = useState<string | null>(null);
 
   const makeBundleJson = () =>
     JSON.stringify(
@@ -433,34 +434,64 @@ export function SyncExportView() {
               Drive folder — or directly for the local MCP server).
             </p>
             {!isLocalFileSyncSupported() ? (
-              <p className="text-xs text-amber-400">
-                File System Access API is only supported in Chromium-based browsers.
-              </p>
+              <div className="space-y-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300">
+                <div>
+                  File System Access API is not enabled in this browser (requires Chromium-based
+                  browser).
+                </div>
+                <div className="text-amber-200/90">
+                  <strong>Brave users:</strong> Brave disables this API by default. Open{' '}
+                  <code className="rounded bg-zinc-900 px-1 py-0.5 text-amber-200">
+                    brave://flags/#file-system-access-api
+                  </code>
+                  , set it to <strong>Enabled</strong>, and relaunch Brave.
+                </div>
+              </div>
             ) : (
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const name = await pickLocalSyncFile('create');
-                    setBoundFile(name);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-100 hover:bg-zinc-700"
-                >
-                  <FolderSync className="h-4 w-4 text-sky-400" /> Create / Bind New Sync File
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const name = await pickLocalSyncFile('open');
-                    setBoundFile(name);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
-                >
-                  Open Existing Sync File
-                </button>
-                {boundFile && (
-                  <span className="text-xs text-emerald-400">Bound: {boundFile}</span>
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setLocalFileError(null);
+                      try {
+                        const name = await pickLocalSyncFile('create');
+                        setBoundFile(name);
+                      } catch (err) {
+                        setLocalFileError(err instanceof Error ? err.message : 'Failed to bind file');
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-100 hover:bg-zinc-700"
+                  >
+                    <FolderSync className="h-4 w-4 text-sky-400" /> Create / Bind New Sync File
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setLocalFileError(null);
+                      try {
+                        const name = await pickLocalSyncFile('open');
+                        setBoundFile(name);
+                      } catch (err) {
+                        setLocalFileError(err instanceof Error ? err.message : 'Failed to open file');
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+                  >
+                    Open Existing Sync File
+                  </button>
+                  {boundFile && (
+                    <span className="text-xs text-emerald-400">Bound: {boundFile}</span>
+                  )}
+                </div>
+                {localFileError && (
+                  <div className="text-xs text-rose-300">{localFileError}</div>
                 )}
+                <p className="text-[11px] text-zinc-500">
+                  Brave users: if the file picker does not work, enable{' '}
+                  <code className="text-zinc-300">brave://flags/#file-system-access-api</code> and
+                  relaunch Brave.
+                </p>
               </div>
             )}
           </div>
