@@ -81,6 +81,32 @@ export async function saveLocalData(data: ShishaData): Promise<void> {
   }
 }
 
+export function normalizeTimerPresets(rawPresets: TimerPreset[]): TimerPreset[] {
+  return rawPresets.map((p) => {
+    if (Array.isArray(p.steps) && p.steps.length > 0) return p;
+    const steps = [
+      {
+        id: `${p.id}-s1`,
+        label: p.name,
+        durationSeconds: Math.max(5, p.durationSeconds ?? 15 * 60),
+        loop: Boolean(p.autoRestartOnAck),
+      },
+    ];
+    if (p.nextPresetId) {
+      const next = rawPresets.find((x) => x.id === p.nextPresetId && !x.deleted);
+      if (next) {
+        steps.push({
+          id: `${p.id}-s2`,
+          label: next.name,
+          durationSeconds: Math.max(5, next.durationSeconds ?? 15 * 60),
+          loop: Boolean(next.autoRestartOnAck),
+        });
+      }
+    }
+    return { ...p, steps };
+  });
+}
+
 export function normalizeData(input: Partial<ShishaData>): ShishaData {
   const defaultSettings = createDefaultSettings();
   return {
@@ -91,7 +117,7 @@ export function normalizeData(input: Partial<ShishaData>): ShishaData {
     mixes: Array.isArray(input.mixes) ? input.mixes : [],
     timerPresets:
       Array.isArray(input.timerPresets) && input.timerPresets.length > 0
-        ? input.timerPresets
+        ? normalizeTimerPresets(input.timerPresets)
         : createDefaultTimerPresets(),
     settings: {
       ...defaultSettings,

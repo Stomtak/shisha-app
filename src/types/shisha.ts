@@ -54,12 +54,21 @@ export interface Mix {
   deleted?: boolean;
 }
 
+export interface TimerStep {
+  id: string;
+  label: string;
+  durationSeconds: number;
+  loop: boolean;
+}
+
 export interface TimerPreset {
   id: string;
   name: string;
   category: TimerCategory;
-  durationSeconds: number;
-  autoRestartOnAck: boolean;
+  steps: TimerStep[];
+  /** @deprecated Legacy single-step fields kept for migration */
+  durationSeconds?: number;
+  autoRestartOnAck?: boolean;
   nextPresetId?: string;
   updatedAt: string;
   deleted?: boolean;

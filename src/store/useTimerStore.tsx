@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { alarmEngine } from '../lib/alarm';
-import type { TimerCategory, TimerPreset } from '../types/shisha';
+import type { TimerCategory, TimerPreset, TimerStep } from '../types/shisha';
 import { useShishaStore } from './useShishaStore';
 
 export interface ActiveTimer {
@@ -8,13 +8,21 @@ export interface ActiveTimer {
   presetId?: string;
   name: string;
   category: TimerCategory;
+  steps: TimerStep[];
+  stepIndex: number;
   durationSeconds: number;
   remainingSeconds: number;
   endsAt: number | null; // epoch ms when running
   status: 'running' | 'paused' | 'ringing';
-  autoRestartOnAck: boolean;
-  nextPresetId?: string;
   round: number;
+}
+
+export function getCurrentStep(timer: ActiveTimer): TimerStep {
+  return timer.steps[timer.stepIndex] ?? timer.steps[0];
+}
+
+export function getNextStep(timer: ActiveTimer): TimerStep | undefined {
+  return timer.steps[timer.stepIndex + 1];
 }
 
 interface TimerContextValue {
@@ -22,10 +30,11 @@ interface TimerContextValue {
   ringingTimers: ActiveTimer[];
   wakeLockActive: boolean;
   startFromPreset: (preset: TimerPreset) => void;
-  startCustom: (name: string, durationSeconds: number, autoRestartOnAck: boolean) => void;
+  startCustom: (name: string, durationSeconds: number, loop: boolean) => void;
   pauseTimer: (id: string) => void;
   resumeTimer: (id: string) => void;
   acknowledgeTimer: (id: string) => void;
+  skipToNextStep: (id: string) => void;
   dismissTimer: (id: string) => void;
   resetTimer: (id: string) => void;
 }
@@ -39,10 +48,7 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
 
   const settingsRef = useRef(data.settings);
   settingsRef.current = data.settings;
-  const presetsRef = useRef(data.timerPresets);
-  presetsRef.current = data.timerPresets;
 
-  // Tick every 250ms using wall-clock endsAt for drift-free countdowns
   useEffect(() => {
     const id = window.setInterval(() => {
       const now = Date.now();
@@ -70,10 +76,14 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
   const ringingTimers = timers.filter((t) => t.status === 'ringing');
   const hasActiveTimers = timers.some((t) => t.status === 'running' || t.status === 'ringing');
 
-  // Manage looping alarm sound & vibration
   useEffect(() => {
     if (ringingTimers.length > 0) {
-      const title = ringingTimers.map((t) => `${t.name} (Round ${t.round})`).join(', ');
+      const title = ringingTimers
+        .map((t) => {
+          const step = getCurrentStep(t);
+          return `${step.label} (Step ${t.stepIndex + 1}/${t.steps.length}, Round ${t.round})`;
+        })
+        .join(', ');
       alarmEngine.startRinging(
         settingsRef.current.alarmTone,
         settingsRef.current.alarmVolume,
@@ -84,7 +94,6 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
     }
   }, [ringingTimers.length]);
 
-  // Manage Screen Wake Lock while any timer is active
   useEffect(() => {
     let active = true;
     const syncWakeLock = async () => {
@@ -110,6 +119,18 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
 
   const startFromPreset = useCallback((preset: TimerPreset) => {
     alarmEngine.unlock();
+    const steps: TimerStep[] =
+      preset.steps && preset.steps.length > 0
+        ? preset.steps
+        : [
+            {
+              id: `${preset.id}-s1`,
+              label: preset.name,
+              durationSeconds: Math.max(5, preset.durationSeconds ?? 15 * 60),
+              loop: Boolean(preset.autoRestartOnAck),
+            },
+          ];
+    const first = steps[0];
     const now = Date.now();
     setTimers((prev) => [
       {
@@ -117,44 +138,45 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
         presetId: preset.id,
         name: preset.name,
         category: preset.category,
-        durationSeconds: preset.durationSeconds,
-        remainingSeconds: preset.durationSeconds,
-        endsAt: now + preset.durationSeconds * 1000,
+        steps,
+        stepIndex: 0,
+        durationSeconds: first.durationSeconds,
+        remainingSeconds: first.durationSeconds,
+        endsAt: now + first.durationSeconds * 1000,
         status: 'running',
-        autoRestartOnAck: preset.autoRestartOnAck,
-        nextPresetId: preset.nextPresetId,
         round: 1,
       },
       ...prev,
     ]);
   }, []);
 
-  const startCustom = useCallback(
-    (name: string, durationSeconds: number, autoRestartOnAck: boolean) => {
-      alarmEngine.unlock();
-      const dur = Math.max(5, Math.round(durationSeconds));
-      const now = Date.now();
-      setTimers((prev) => [
-        {
-          id: crypto.randomUUID(),
-          name: name.trim() || 'Custom Timer',
-          category: 'custom',
-          durationSeconds: dur,
-          remainingSeconds: dur,
-          endsAt: now + dur * 1000,
-          status: 'running',
-          autoRestartOnAck,
-          round: 1,
-        },
-        ...prev,
-      ]);
-    },
-    [],
-  );
+  const startCustom = useCallback((name: string, durationSeconds: number, loop: boolean) => {
+    alarmEngine.unlock();
+    const dur = Math.max(5, Math.round(durationSeconds));
+    const label = name.trim() || 'Custom Timer';
+    const now = Date.now();
+    setTimers((prev) => [
+      {
+        id: crypto.randomUUID(),
+        name: label,
+        category: 'custom',
+        steps: [{ id: crypto.randomUUID(), label, durationSeconds: dur, loop }],
+        stepIndex: 0,
+        durationSeconds: dur,
+        remainingSeconds: dur,
+        endsAt: now + dur * 1000,
+        status: 'running',
+        round: 1,
+      },
+      ...prev,
+    ]);
+  }, []);
 
   const pauseTimer = useCallback((id: string) => {
     setTimers((prev) =>
-      prev.map((t) => (t.id === id && t.status === 'running' ? { ...t, status: 'paused', endsAt: null } : t)),
+      prev.map((t) =>
+        t.id === id && t.status === 'running' ? { ...t, status: 'paused', endsAt: null } : t,
+      ),
     );
   }, []);
 
@@ -176,15 +198,16 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
     setTimers((prev) => {
       const target = prev.find((t) => t.id === id);
       if (!target) return prev;
+      const step = getCurrentStep(target);
 
-      // Case 1: Repeating timer -> start next round automatically
-      if (target.autoRestartOnAck) {
+      // Repeat current step if loop is enabled
+      if (step.loop) {
         return prev.map((t) =>
           t.id === id
             ? {
                 ...t,
-                remainingSeconds: t.durationSeconds,
-                endsAt: now + t.durationSeconds * 1000,
+                remainingSeconds: step.durationSeconds,
+                endsAt: now + step.durationSeconds * 1000,
                 status: 'running',
                 round: t.round + 1,
               }
@@ -192,35 +215,48 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
         );
       }
 
-      // Case 2: Chained next preset -> transition into next preset
-      if (target.nextPresetId) {
-        const nextPreset = presetsRef.current.find(
-          (p) => !p.deleted && p.id === target.nextPresetId,
+      // Advance to next step in chain
+      const nextStep = getNextStep(target);
+      if (nextStep) {
+        return prev.map((t) =>
+          t.id === id
+            ? {
+                ...t,
+                stepIndex: t.stepIndex + 1,
+                durationSeconds: nextStep.durationSeconds,
+                remainingSeconds: nextStep.durationSeconds,
+                endsAt: now + nextStep.durationSeconds * 1000,
+                status: 'running',
+                round: 1,
+              }
+            : t,
         );
-        if (nextPreset) {
-          return prev.map((t) =>
-            t.id === id
-              ? {
-                  ...t,
-                  presetId: nextPreset.id,
-                  name: nextPreset.name,
-                  category: nextPreset.category,
-                  durationSeconds: nextPreset.durationSeconds,
-                  remainingSeconds: nextPreset.durationSeconds,
-                  endsAt: now + nextPreset.durationSeconds * 1000,
-                  status: 'running',
-                  autoRestartOnAck: nextPreset.autoRestartOnAck,
-                  nextPresetId: nextPreset.nextPresetId,
-                  round: 1,
-                }
-              : t,
-          );
-        }
       }
 
-      // Case 3: One-shot timer -> remove when acknowledged
+      // End of chain -> dismiss
       return prev.filter((t) => t.id !== id);
     });
+  }, []);
+
+  const skipToNextStep = useCallback((id: string) => {
+    alarmEngine.unlock();
+    const now = Date.now();
+    setTimers((prev) =>
+      prev.map((t) => {
+        if (t.id !== id) return t;
+        const nextStep = getNextStep(t);
+        if (!nextStep) return t;
+        return {
+          ...t,
+          stepIndex: t.stepIndex + 1,
+          durationSeconds: nextStep.durationSeconds,
+          remainingSeconds: nextStep.durationSeconds,
+          endsAt: now + nextStep.durationSeconds * 1000,
+          status: 'running',
+          round: 1,
+        };
+      }),
+    );
   }, []);
 
   const dismissTimer = useCallback((id: string) => {
@@ -255,6 +291,7 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
         pauseTimer,
         resumeTimer,
         acknowledgeTimer,
+        skipToNextStep,
         dismissTimer,
         resetTimer,
       }}

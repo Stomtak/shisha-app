@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialData } from './seed';
 import { checkMixAvailability, isTobaccoInStash, isTobaccoLowStock } from './stash';
-import { applyImportBundle, buildExportBundle, mergeShishaData, parseImportPayload } from './storage';
+import { applyImportBundle, buildExportBundle, mergeShishaData, normalizeTimerPresets, parseImportPayload } from './storage';
 
 describe('stash tracking modes', () => {
   it('evaluates checkmark vs grams mode independently', () => {
@@ -90,5 +90,35 @@ describe('export, friend import, and LWW cloud merge', () => {
     const merged = mergeShishaData(local, remote);
     expect(merged.tobaccos.find((t) => t.id === remote.tobaccos[0].id)!.rating).toBe(10);
     expect(merged.settings.webdav?.password).toBe('secret');
+  });
+
+  it('migrates legacy single-step & nextPresetId presets into multi-step chains', () => {
+    const legacy = [
+      {
+        id: 'p1',
+        name: 'Warm-up',
+        category: 'warmup' as const,
+        steps: [],
+        durationSeconds: 300,
+        autoRestartOnAck: false,
+        nextPresetId: 'p2',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        id: 'p2',
+        name: 'Ash Coals',
+        category: 'ashing' as const,
+        steps: [],
+        durationSeconds: 900,
+        autoRestartOnAck: true,
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ];
+    const migrated = normalizeTimerPresets(legacy);
+    expect(migrated[0].steps).toHaveLength(2);
+    expect(migrated[0].steps[0]).toMatchObject({ label: 'Warm-up', durationSeconds: 300, loop: false });
+    expect(migrated[0].steps[1]).toMatchObject({ label: 'Ash Coals', durationSeconds: 900, loop: true });
+    expect(migrated[1].steps).toHaveLength(1);
+    expect(migrated[1].steps[0].loop).toBe(true);
   });
 });

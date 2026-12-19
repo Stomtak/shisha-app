@@ -9,7 +9,12 @@ import {
   Square,
   Timer,
 } from 'lucide-react';
-import { formatSeconds, useTimers } from '../store/useTimerStore';
+import {
+  formatSeconds,
+  getCurrentStep,
+  getNextStep,
+  useTimers,
+} from '../store/useTimerStore';
 
 export type NavTab = 'all' | 'tobaccos' | 'mixes' | 'timers' | 'sync' | 'settings';
 
@@ -31,7 +36,7 @@ export function Layout({
   onTabChange: (tab: NavTab) => void;
   children: React.ReactNode;
 }) {
-  const { timers, ringingTimers, acknowledgeTimer, dismissTimer } = useTimers();
+  const { timers, ringingTimers, acknowledgeTimer, skipToNextStep, dismissTimer } = useTimers();
   const runningCount = timers.filter((t) => t.status === 'running').length;
 
   return (
@@ -101,38 +106,56 @@ export function Layout({
         {ringingTimers.length > 0 && (
           <div className="sticky top-0 z-40 border-b border-rose-500/60 bg-rose-950/95 px-4 py-3 backdrop-blur">
             <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
-              {ringingTimers.map((rt) => (
-                <div key={rt.id} className="flex flex-1 flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <BellRing className="h-5 w-5 animate-bounce text-rose-400" />
-                    <div>
-                      <div className="text-sm font-bold text-white">{rt.name}</div>
-                      <div className="text-xs text-rose-200">Round {rt.round} finished!</div>
+              {ringingTimers.map((rt) => {
+                const step = getCurrentStep(rt);
+                const nextStep = getNextStep(rt);
+                return (
+                  <div key={rt.id} className="flex flex-1 flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <BellRing className="h-5 w-5 animate-bounce text-rose-400" />
+                      <div>
+                        <div className="text-sm font-bold text-white">{step.label}</div>
+                        <div className="text-xs text-rose-200">
+                          {rt.steps.length > 1
+                            ? `Step ${rt.stepIndex + 1}/${rt.steps.length} · `
+                            : ''}
+                          Round {rt.round} finished!
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => acknowledgeTimer(rt.id)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
+                      >
+                        <Check className="h-4 w-4" />
+                        {step.loop
+                          ? `Done -> Round ${rt.round + 1}`
+                          : nextStep
+                            ? `Done -> ${nextStep.label} (${formatSeconds(nextStep.durationSeconds)})`
+                            : 'Done'}
+                      </button>
+                      {step.loop && nextStep && (
+                        <button
+                          type="button"
+                          onClick={() => skipToNextStep(rt.id)}
+                          className="inline-flex items-center gap-1 rounded-xl bg-violet-600 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-500"
+                        >
+                          Next: {nextStep.label}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => dismissTimer(rt.id)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-rose-400/40 px-3 py-2 text-xs font-medium text-rose-100 hover:bg-rose-900"
+                      >
+                        <Square className="h-3.5 w-3.5" /> Stop
+                      </button>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => acknowledgeTimer(rt.id)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
-                    >
-                      <Check className="h-4 w-4" />
-                      {rt.autoRestartOnAck
-                        ? `Done -> Start Round ${rt.round + 1}`
-                        : rt.nextPresetId
-                          ? 'Done -> Next Phase'
-                          : 'Done'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => dismissTimer(rt.id)}
-                      className="inline-flex items-center gap-1 rounded-xl border border-rose-400/40 px-3 py-2 text-xs font-medium text-rose-100 hover:bg-rose-900"
-                    >
-                      <Square className="h-3.5 w-3.5" /> Stop
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}

@@ -30,44 +30,45 @@ export function createDefaultTimerPresets(): TimerPreset[] {
   const ts = nowIso();
   return [
     {
+      id: 'preset-full-session-chain',
+      name: 'Full Session Chain (Heat -> Warm-up -> Ash Loop)',
+      category: 'session',
+      steps: [
+        { id: 'step-heat', label: 'Coal Burner Heat-up', durationSeconds: 8 * 60, loop: false },
+        { id: 'step-warmup', label: 'Bowl Warm-up', durationSeconds: 5 * 60, loop: false },
+        { id: 'step-ash', label: 'Ash & Flip Coals', durationSeconds: 15 * 60, loop: true },
+      ],
+      updatedAt: ts,
+    },
+    {
       id: 'preset-ashing-15',
       name: 'Ash & Flip Coals (15m loop)',
       category: 'ashing',
-      durationSeconds: 15 * 60,
-      autoRestartOnAck: true,
+      steps: [{ id: 'step-ash-15', label: 'Ash & Flip Coals', durationSeconds: 15 * 60, loop: true }],
       updatedAt: ts,
     },
     {
       id: 'preset-heatup-coals',
-      name: 'Coal Burner Heat-up',
+      name: 'Coal Burner Heat-up (8m)',
       category: 'heatup',
-      durationSeconds: 8 * 60,
-      autoRestartOnAck: false,
+      steps: [{ id: 'step-heat-8', label: 'Coal Burner Heat-up', durationSeconds: 8 * 60, loop: false }],
       updatedAt: ts,
     },
     {
       id: 'preset-bowl-warmup',
       name: 'Bowl Warm-up -> Ashing Loop',
       category: 'warmup',
-      durationSeconds: 5 * 60,
-      autoRestartOnAck: false,
-      nextPresetId: 'preset-ashing-15',
+      steps: [
+        { id: 'step-warm-5', label: 'Bowl Warm-up', durationSeconds: 5 * 60, loop: false },
+        { id: 'step-ash-15b', label: 'Ash & Flip Coals', durationSeconds: 15 * 60, loop: true },
+      ],
       updatedAt: ts,
     },
     {
       id: 'preset-ashing-12',
       name: 'Ash & Flip Coals (12m loop)',
       category: 'ashing',
-      durationSeconds: 12 * 60,
-      autoRestartOnAck: true,
-      updatedAt: ts,
-    },
-    {
-      id: 'preset-session-60',
-      name: 'Session Limit (60m)',
-      category: 'session',
-      durationSeconds: 60 * 60,
-      autoRestartOnAck: false,
+      steps: [{ id: 'step-ash-12', label: 'Ash & Flip Coals', durationSeconds: 12 * 60, loop: true }],
       updatedAt: ts,
     },
   ];
