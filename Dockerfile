@@ -13,7 +13,7 @@ COPY src ./src
 RUN npm run typecheck && npm test && npm run build
 
 # Minimal static Rust HTTP server on scratch (~3 MB image, ~2 MB RAM, 0% idle CPU)
-FROM joseluisq/static-web-server:2-scratch
+FROM joseluisq/static-web-server:2
 
 ENV SERVER_PORT=8080 \
     SERVER_ROOT=/public \
