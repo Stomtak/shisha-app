@@ -1,0 +1,7 @@
+node_modules
+dist
+.git
+.github
+mcp
+*.log
+.DS_Store
