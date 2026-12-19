@@ -1,4 +1,45 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#db2777"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="26" font-weight="600" fill="#ffffff">SA</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1e1b2e"/>
+      <stop offset="100%" stop-color="#09090b"/>
+    </linearGradient>
+    <linearGradient id="vase" x1="22" y1="36" x2="42" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f43f5e"/>
+      <stop offset="100%" stop-color="#9333ea"/>
+    </linearGradient>
+    <linearGradient id="ember" x1="26" y1="14" x2="38" y2="22" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#f43f5e"/>
+    </linearGradient>
+    <linearGradient id="smoke" x1="32" y1="4" x2="38" y2="16" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e4e4e7" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#f4f4f5" stop-opacity="0.65"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="64" height="64" rx="15" fill="url(#bg)"/>
+  <rect x="1" y="1" width="62" height="62" rx="14" stroke="#ffffff" stroke-opacity="0.08" stroke-width="1.5"/>
+
+  <!-- Subtle smoke wisps -->
+  <path d="M32 13C32 10 36 9.5 36 6.5" stroke="url(#smoke)" stroke-width="2" stroke-linecap="round"/>
+  <path d="M27.5 13.5C27.5 11.2 29.8 10.5 29.8 8.2" stroke="url(#smoke)" stroke-width="1.5" stroke-linecap="round"/>
+
+  <!-- Glowing coal / bowl -->
+  <rect x="27" y="14.5" width="10" height="4.5" rx="2" fill="url(#ember)"/>
+  <path d="M25 21H39L36.5 25.5H27.5L25 21Z" fill="#e4e4e7"/>
+
+  <!-- Ash tray -->
+  <rect x="23" y="25.5" width="18" height="2.2" rx="1.1" fill="#a1a1aa"/>
+
+  <!-- Stem -->
+  <rect x="30" y="27.7" width="4" height="10.3" rx="1" fill="#d4d4d8"/>
+
+  <!-- Hose curve -->
+  <path d="M34 34.5C41 34.5 47 36.5 47 42.5C47 47 43.5 49.5 41 51.5" stroke="#a1a1aa" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M47 42.5C49.5 42.5 51.5 40.5 52.5 38" stroke="#f43f5e" stroke-width="2.2" stroke-linecap="round"/>
+
+  <!-- Glass vase -->
+  <path d="M28 38H36L41.5 47.5C43.2 50.4 41.1 54 37.7 54H26.3C22.9 54 20.8 50.4 22.5 47.5L28 38Z" fill="url(#vase)"/>
+  <path d="M25.5 48.5C27.5 47 30 47.5 32 48.5C34 49.5 36.5 49.5 38.5 48.5" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1.5" stroke-linecap="round"/>
 </svg>
