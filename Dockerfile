@@ -18,8 +18,8 @@ FROM joseluisq/static-web-server:2
 ENV SERVER_PORT=8080 \
     SERVER_ROOT=/public \
     SERVER_PAGE_FALLBACK=/public/index.html \
-    SERVER_COMPRESSION=true \
-    SERVER_COMPRESSION_STATIC=true \
+    SERVER_COMPRESSION=false \
+    SERVER_COMPRESSION_STATIC=false \
     SERVER_HEALTH=true \
     SERVER_CONTROL_HEADERS=true \
     SERVER_LOG_LEVEL=warn \
