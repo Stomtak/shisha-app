@@ -4,6 +4,7 @@ import type {
   Mix,
   ShishaData,
   TimerPreset,
+  TimerStep,
   Tobacco,
 } from '../types/shisha';
 import { createDefaultSettings, createDefaultTimerPresets, createInitialData } from './seed';
@@ -81,10 +82,28 @@ export async function saveLocalData(data: ShishaData): Promise<void> {
   }
 }
 
+function chainFlatSteps(flat: TimerStep[]): TimerStep[] {
+  if (flat.length <= 1) return flat;
+  let tail: TimerStep = { ...flat[flat.length - 1] };
+  for (let i = flat.length - 2; i >= 0; i--) {
+    tail = { ...flat[i], nextSteps: [tail] };
+  }
+  return [tail];
+}
+
 export function normalizeTimerPresets(rawPresets: TimerPreset[]): TimerPreset[] {
   return rawPresets.map((p) => {
-    if (Array.isArray(p.steps) && p.steps.length > 0) return p;
-    const steps = [
+    if (Array.isArray(p.steps) && p.steps.length > 0) {
+      // Legacy v1 flat multi-step presets had multiple root items with no nextSteps;
+      // convert them into a nested linear chain so they run sequentially as before.
+      const isLegacyFlatList =
+        p.steps.length > 1 && p.steps.every((s) => !s.nextSteps || s.nextSteps.length === 0);
+      return {
+        ...p,
+        steps: isLegacyFlatList ? chainFlatSteps(p.steps) : p.steps,
+      };
+    }
+    const flat: TimerStep[] = [
       {
         id: `${p.id}-s1`,
         label: p.name,
@@ -95,7 +114,7 @@ export function normalizeTimerPresets(rawPresets: TimerPreset[]): TimerPreset[] 
     if (p.nextPresetId) {
       const next = rawPresets.find((x) => x.id === p.nextPresetId && !x.deleted);
       if (next) {
-        steps.push({
+        flat.push({
           id: `${p.id}-s2`,
           label: next.name,
           durationSeconds: Math.max(5, next.durationSeconds ?? 15 * 60),
@@ -103,7 +122,7 @@ export function normalizeTimerPresets(rawPresets: TimerPreset[]): TimerPreset[] 
         });
       }
     }
-    return { ...p, steps };
+    return { ...p, steps: chainFlatSteps(flat) };
   });
 }
 

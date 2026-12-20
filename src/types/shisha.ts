@@ -1,6 +1,5 @@
 export type LeafType = 'blonde' | 'dark' | 'herbal' | 'other';
 export type StashMode = 'checkmark' | 'grams';
-export type TimerCategory = 'ashing' | 'heatup' | 'warmup' | 'session' | 'custom';
 export type AlarmTone = 'classic' | 'chime' | 'pulse';
 export type SyncProviderType = 'none' | 'webdav' | 'gdrive' | 'localfile';
 
@@ -59,14 +58,16 @@ export interface TimerStep {
   label: string;
   durationSeconds: number;
   loop: boolean;
+  /** Steps that start in parallel when this step is acknowledged */
+  nextSteps?: TimerStep[];
 }
 
 export interface TimerPreset {
   id: string;
   name: string;
-  category: TimerCategory;
   steps: TimerStep[];
-  /** @deprecated Legacy single-step fields kept for migration */
+  /** @deprecated Legacy flat/single-step fields kept for migration */
+  category?: string;
   durationSeconds?: number;
   autoRestartOnAck?: boolean;
   nextPresetId?: string;

@@ -93,12 +93,11 @@ describe('export, friend import, and LWW cloud merge', () => {
     expect(merged.settings.webdav?.password).toBe('secret');
   });
 
-  it('migrates legacy single-step & nextPresetId presets into multi-step chains', () => {
+  it('migrates legacy single-step & nextPresetId presets into nested tree chains', () => {
     const legacy = [
       {
         id: 'p1',
         name: 'Warm-up',
-        category: 'warmup' as const,
         steps: [],
         durationSeconds: 300,
         autoRestartOnAck: false,
@@ -108,7 +107,6 @@ describe('export, friend import, and LWW cloud merge', () => {
       {
         id: 'p2',
         name: 'Ash Coals',
-        category: 'ashing' as const,
         steps: [],
         durationSeconds: 900,
         autoRestartOnAck: true,
@@ -116,9 +114,14 @@ describe('export, friend import, and LWW cloud merge', () => {
       },
     ];
     const migrated = normalizeTimerPresets(legacy);
-    expect(migrated[0].steps).toHaveLength(2);
+    expect(migrated[0].steps).toHaveLength(1);
     expect(migrated[0].steps[0]).toMatchObject({ label: 'Warm-up', durationSeconds: 300, loop: false });
-    expect(migrated[0].steps[1]).toMatchObject({ label: 'Ash Coals', durationSeconds: 900, loop: true });
+    expect(migrated[0].steps[0].nextSteps).toHaveLength(1);
+    expect(migrated[0].steps[0].nextSteps![0]).toMatchObject({
+      label: 'Ash Coals',
+      durationSeconds: 900,
+      loop: true,
+    });
     expect(migrated[1].steps).toHaveLength(1);
     expect(migrated[1].steps[0].loop).toBe(true);
   });

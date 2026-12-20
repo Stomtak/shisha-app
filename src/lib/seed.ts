@@ -31,43 +31,54 @@ export function createDefaultTimerPresets(): TimerPreset[] {
   return [
     {
       id: 'preset-full-session-chain',
-      name: 'Full Session Chain (Heat -> Warm-up -> Ash Loop)',
-      category: 'session',
+      name: 'Full Session (Heat -> Bowl/Ash + New Coals)',
       steps: [
-        { id: 'step-heat', label: 'Coal Burner Heat-up', durationSeconds: 8 * 60, loop: false },
-        { id: 'step-warmup', label: 'Bowl Warm-up', durationSeconds: 5 * 60, loop: false },
-        { id: 'step-ash', label: 'Ash & Flip Coals', durationSeconds: 15 * 60, loop: true },
+        {
+          id: 'step-heat-17',
+          label: 'Coal Heat-up',
+          durationSeconds: 17 * 60,
+          loop: false,
+          nextSteps: [
+            {
+              id: 'step-bowl-7',
+              label: 'Bowl Heat-up',
+              durationSeconds: 7 * 60,
+              loop: false,
+              nextSteps: [
+                {
+                  id: 'step-ash-15',
+                  label: 'Ash Coals',
+                  durationSeconds: 15 * 60,
+                  loop: true,
+                },
+              ],
+            },
+            {
+              id: 'step-more-coals-75',
+              label: 'Prepare More Coals',
+              durationSeconds: 75 * 60,
+              loop: false,
+            },
+          ],
+        },
       ],
       updatedAt: ts,
     },
     {
       id: 'preset-ashing-15',
       name: 'Ash & Flip Coals (15m loop)',
-      category: 'ashing',
-      steps: [{ id: 'step-ash-15', label: 'Ash & Flip Coals', durationSeconds: 15 * 60, loop: true }],
+      steps: [{ id: 'step-ash-15-solo', label: 'Ash & Flip Coals', durationSeconds: 15 * 60, loop: true }],
       updatedAt: ts,
     },
     {
       id: 'preset-heatup-coals',
-      name: 'Coal Burner Heat-up (8m)',
-      category: 'heatup',
-      steps: [{ id: 'step-heat-8', label: 'Coal Burner Heat-up', durationSeconds: 8 * 60, loop: false }],
-      updatedAt: ts,
-    },
-    {
-      id: 'preset-bowl-warmup',
-      name: 'Bowl Warm-up -> Ashing Loop',
-      category: 'warmup',
-      steps: [
-        { id: 'step-warm-5', label: 'Bowl Warm-up', durationSeconds: 5 * 60, loop: false },
-        { id: 'step-ash-15b', label: 'Ash & Flip Coals', durationSeconds: 15 * 60, loop: true },
-      ],
+      name: 'Coal Burner Heat-up (17m)',
+      steps: [{ id: 'step-heat-solo', label: 'Coal Burner Heat-up', durationSeconds: 17 * 60, loop: false }],
       updatedAt: ts,
     },
     {
       id: 'preset-ashing-12',
       name: 'Ash & Flip Coals (12m loop)',
-      category: 'ashing',
       steps: [{ id: 'step-ash-12', label: 'Ash & Flip Coals', durationSeconds: 12 * 60, loop: true }],
       updatedAt: ts,
     },

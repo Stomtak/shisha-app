@@ -1,28 +1,33 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { alarmEngine } from '../lib/alarm';
-import type { TimerCategory, TimerPreset, TimerStep } from '../types/shisha';
+import type { TimerPreset, TimerStep } from '../types/shisha';
 import { useShishaStore } from './useShishaStore';
 
 export interface ActiveTimer {
   id: string;
-  presetId?: string;
-  name: string;
-  category: TimerCategory;
-  steps: TimerStep[];
-  stepIndex: number;
+  presetName?: string;
+  step: TimerStep;
   durationSeconds: number;
   remainingSeconds: number;
   endsAt: number | null; // epoch ms when running
   status: 'running' | 'paused' | 'ringing';
   round: number;
+  spawnedBranches: boolean;
 }
 
-export function getCurrentStep(timer: ActiveTimer): TimerStep {
-  return timer.steps[timer.stepIndex] ?? timer.steps[0];
-}
-
-export function getNextStep(timer: ActiveTimer): TimerStep | undefined {
-  return timer.steps[timer.stepIndex + 1];
+function makeActiveFromStep(step: TimerStep, presetName?: string, now = Date.now()): ActiveTimer {
+  const dur = Math.max(5, Math.round(step.durationSeconds));
+  return {
+    id: crypto.randomUUID(),
+    presetName,
+    step,
+    durationSeconds: dur,
+    remainingSeconds: dur,
+    endsAt: now + dur * 1000,
+    status: 'running',
+    round: 1,
+    spawnedBranches: false,
+  };
 }
 
 interface TimerContextValue {
@@ -35,7 +40,7 @@ interface TimerContextValue {
   resumeTimer: (id: string) => void;
   adjustTimerSeconds: (id: string, deltaSeconds: number) => void;
   acknowledgeTimer: (id: string) => void;
-  skipToNextStep: (id: string) => void;
+  triggerNextSteps: (id: string) => void;
   dismissTimer: (id: string) => void;
   resetTimer: (id: string) => void;
 }
@@ -80,10 +85,7 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (ringingTimers.length > 0) {
       const title = ringingTimers
-        .map((t) => {
-          const step = getCurrentStep(t);
-          return `${step.label} (Step ${t.stepIndex + 1}/${t.steps.length}, Round ${t.round})`;
-        })
+        .map((t) => `${t.step.label} (Round ${t.round})`)
         .join(', ');
       alarmEngine.startRinging(
         settingsRef.current.alarmTone,
@@ -120,7 +122,7 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
 
   const startFromPreset = useCallback((preset: TimerPreset) => {
     alarmEngine.unlock();
-    const steps: TimerStep[] =
+    const roots: TimerStep[] =
       preset.steps && preset.steps.length > 0
         ? preset.steps
         : [
@@ -131,46 +133,20 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
               loop: Boolean(preset.autoRestartOnAck),
             },
           ];
-    const first = steps[0];
     const now = Date.now();
-    setTimers((prev) => [
-      {
-        id: crypto.randomUUID(),
-        presetId: preset.id,
-        name: preset.name,
-        category: preset.category,
-        steps,
-        stepIndex: 0,
-        durationSeconds: first.durationSeconds,
-        remainingSeconds: first.durationSeconds,
-        endsAt: now + first.durationSeconds * 1000,
-        status: 'running',
-        round: 1,
-      },
-      ...prev,
-    ]);
+    const spawned = roots.map((step) => makeActiveFromStep(step, preset.name, now));
+    setTimers((prev) => [...spawned, ...prev]);
   }, []);
 
   const startCustom = useCallback((name: string, durationSeconds: number, loop: boolean) => {
     alarmEngine.unlock();
-    const dur = Math.max(5, Math.round(durationSeconds));
-    const label = name.trim() || 'Custom Timer';
-    const now = Date.now();
-    setTimers((prev) => [
-      {
-        id: crypto.randomUUID(),
-        name: label,
-        category: 'custom',
-        steps: [{ id: crypto.randomUUID(), label, durationSeconds: dur, loop }],
-        stepIndex: 0,
-        durationSeconds: dur,
-        remainingSeconds: dur,
-        endsAt: now + dur * 1000,
-        status: 'running',
-        round: 1,
-      },
-      ...prev,
-    ]);
+    const step: TimerStep = {
+      id: crypto.randomUUID(),
+      label: name.trim() || 'Custom Timer',
+      durationSeconds: Math.max(5, Math.round(durationSeconds)),
+      loop,
+    };
+    setTimers((prev) => [makeActiveFromStep(step), ...prev]);
   }, []);
 
   const pauseTimer = useCallback((id: string) => {
@@ -214,67 +190,51 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
     alarmEngine.unlock();
     const now = Date.now();
     setTimers((prev) => {
-      const target = prev.find((t) => t.id === id);
-      if (!target) return prev;
-      const step = getCurrentStep(target);
+      const idx = prev.findIndex((t) => t.id === id);
+      if (idx === -1) return prev;
+      const target = prev[idx];
+      const children = target.step.nextSteps ?? [];
+      const spawned =
+        !target.spawnedBranches && children.length > 0
+          ? children.map((child) => makeActiveFromStep(child, target.presetName, now))
+          : [];
 
-      // Repeat current step if loop is enabled
-      if (step.loop) {
-        return prev.map((t) =>
-          t.id === id
-            ? {
-                ...t,
-                remainingSeconds: step.durationSeconds,
-                endsAt: now + step.durationSeconds * 1000,
-                status: 'running',
-                round: t.round + 1,
-              }
-            : t,
-        );
+      const nextList = [...prev];
+      if (target.step.loop) {
+        // Keep looping timer running for next round + spawn any child branches once
+        nextList[idx] = {
+          ...target,
+          remainingSeconds: target.durationSeconds,
+          endsAt: now + target.durationSeconds * 1000,
+          status: 'running',
+          round: target.round + 1,
+          spawnedBranches: target.spawnedBranches || spawned.length > 0,
+        };
+        if (spawned.length > 0) {
+          nextList.splice(idx + 1, 0, ...spawned);
+        }
+      } else {
+        // Replace completed timer with all its parallel nextSteps
+        nextList.splice(idx, 1, ...spawned);
       }
-
-      // Advance to next step in chain
-      const nextStep = getNextStep(target);
-      if (nextStep) {
-        return prev.map((t) =>
-          t.id === id
-            ? {
-                ...t,
-                stepIndex: t.stepIndex + 1,
-                durationSeconds: nextStep.durationSeconds,
-                remainingSeconds: nextStep.durationSeconds,
-                endsAt: now + nextStep.durationSeconds * 1000,
-                status: 'running',
-                round: 1,
-              }
-            : t,
-        );
-      }
-
-      // End of chain -> dismiss
-      return prev.filter((t) => t.id !== id);
+      return nextList;
     });
   }, []);
 
-  const skipToNextStep = useCallback((id: string) => {
+  const triggerNextSteps = useCallback((id: string) => {
     alarmEngine.unlock();
     const now = Date.now();
-    setTimers((prev) =>
-      prev.map((t) => {
-        if (t.id !== id) return t;
-        const nextStep = getNextStep(t);
-        if (!nextStep) return t;
-        return {
-          ...t,
-          stepIndex: t.stepIndex + 1,
-          durationSeconds: nextStep.durationSeconds,
-          remainingSeconds: nextStep.durationSeconds,
-          endsAt: now + nextStep.durationSeconds * 1000,
-          status: 'running',
-          round: 1,
-        };
-      }),
-    );
+    setTimers((prev) => {
+      const idx = prev.findIndex((t) => t.id === id);
+      if (idx === -1) return prev;
+      const target = prev[idx];
+      const children = target.step.nextSteps ?? [];
+      if (children.length === 0) return prev;
+      const spawned = children.map((child) => makeActiveFromStep(child, target.presetName, now));
+      const nextList = [...prev];
+      nextList.splice(idx, 1, ...spawned);
+      return nextList;
+    });
   }, []);
 
   const dismissTimer = useCallback((id: string) => {
@@ -310,7 +270,7 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
         resumeTimer,
         adjustTimerSeconds,
         acknowledgeTimer,
-        skipToNextStep,
+        triggerNextSteps,
         dismissTimer,
         resetTimer,
       }}
@@ -335,4 +295,12 @@ export function formatSeconds(totalSeconds: number): string {
     return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   }
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function countTreeSteps(steps: TimerStep[]): number {
+  let total = 0;
+  for (const s of steps) {
+    total += 1 + (s.nextSteps ? countTreeSteps(s.nextSteps) : 0);
+  }
+  return total;
 }
