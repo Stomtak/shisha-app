@@ -41,7 +41,7 @@ export function TimersView() {
   } = useTimers();
 
   const [quickName, setQuickName] = useState('Ash Coals');
-  const [quickMinutes, setQuickMinutes] = useState(15);
+  const [quickMinutes, setQuickMinutes] = useState('15');
   const [quickLoop, setQuickLoop] = useState(true);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -327,11 +327,11 @@ export function TimersView() {
             <label className="mb-1 block text-xs text-zinc-400">Minutes</label>
             <input
               type="number"
-              min={0.5}
+              min={0.1}
               max={240}
-              step={0.5}
+              step="any"
               value={quickMinutes}
-              onChange={(e) => setQuickMinutes(Number(e.target.value))}
+              onChange={(e) => setQuickMinutes(e.target.value)}
               className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-amber-500 focus:outline-none"
             />
           </div>
@@ -346,8 +346,14 @@ export function TimersView() {
           </label>
           <button
             type="button"
-            onClick={() => startCustom(quickName, quickMinutes * 60, quickLoop)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-500"
+            disabled={!quickMinutes.trim() || !(Number(quickMinutes) > 0)}
+            onClick={() => {
+              const mins = Number(quickMinutes);
+              if (Number.isFinite(mins) && mins > 0) {
+                startCustom(quickName, mins * 60, quickLoop);
+              }
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-500 disabled:opacity-40"
           >
             <Play className="h-4 w-4" /> Start
           </button>

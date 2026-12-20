@@ -12,7 +12,7 @@ interface TimerPresetModalProps {
 interface DraftStep {
   id: string;
   label: string;
-  minutes: number;
+  minutes: string;
   loop: boolean;
 }
 
@@ -29,14 +29,14 @@ export function TimerPresetModal({
       return initial.steps.map((s) => ({
         id: s.id,
         label: s.label,
-        minutes: Number((s.durationSeconds / 60).toFixed(2)),
+        minutes: String(Number((s.durationSeconds / 60).toFixed(2))),
         loop: s.loop,
       }));
     }
     return [
-      { id: crypto.randomUUID(), label: 'Coal Burner Heat-up', minutes: 8, loop: false },
-      { id: crypto.randomUUID(), label: 'Bowl Warm-up', minutes: 5, loop: false },
-      { id: crypto.randomUUID(), label: 'Ash & Flip Coals', minutes: 15, loop: true },
+      { id: crypto.randomUUID(), label: 'Coal Burner Heat-up', minutes: '8', loop: false },
+      { id: crypto.randomUUID(), label: 'Bowl Warm-up', minutes: '5', loop: false },
+      { id: crypto.randomUUID(), label: 'Ash & Flip Coals', minutes: '15', loop: true },
     ];
   });
   const [appendPresetId, setAppendPresetId] = useState('');
@@ -51,7 +51,7 @@ export function TimerPresetModal({
       {
         id: crypto.randomUUID(),
         label: `Step ${prev.length + 1}`,
-        minutes: 15,
+        minutes: '15',
         loop: false,
       },
     ]);
@@ -63,7 +63,7 @@ export function TimerPresetModal({
     const cloned: DraftStep[] = found.steps.map((s) => ({
       id: crypto.randomUUID(),
       label: s.label,
-      minutes: Number((s.durationSeconds / 60).toFixed(2)),
+      minutes: String(Number((s.durationSeconds / 60).toFixed(2))),
       loop: s.loop,
     }));
     setSteps((prev) => [...prev, ...cloned]);
@@ -88,11 +88,12 @@ export function TimerPresetModal({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned: TimerStep[] = steps
-      .filter((s) => s.label.trim() && s.minutes > 0)
+      .map((s) => ({ ...s, parsedMinutes: Number(s.minutes) }))
+      .filter((s) => s.label.trim() && Number.isFinite(s.parsedMinutes) && s.parsedMinutes > 0)
       .map((s) => ({
         id: s.id,
         label: s.label.trim(),
-        durationSeconds: Math.max(5, Math.round(s.minutes * 60)),
+        durationSeconds: Math.max(5, Math.round(s.parsedMinutes * 60)),
         loop: s.loop,
       }));
     if (!name.trim() || cleaned.length === 0) return;
@@ -184,12 +185,10 @@ export function TimerPresetModal({
                         type="number"
                         min={0.1}
                         max={240}
-                        step={0.5}
+                        step="any"
                         required
                         value={step.minutes}
-                        onChange={(e) =>
-                          updateStep(idx, { minutes: Math.max(0.1, Number(e.target.value)) })
-                        }
+                        onChange={(e) => updateStep(idx, { minutes: e.target.value })}
                         className="w-18 rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-right text-xs font-semibold text-zinc-100 focus:border-amber-500 focus:outline-none"
                       />
                       <span className="text-xs text-zinc-400">min</span>
