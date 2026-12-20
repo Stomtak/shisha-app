@@ -3,6 +3,8 @@ import { alarmEngine } from '../lib/alarm';
 import type { TimerPreset, TimerStep } from '../types/shisha';
 import { useShishaStore } from './useShishaStore';
 
+const ACTIVE_TIMERS_KEY = 'shisha-active-timers-v1';
+
 export interface ActiveTimer {
   id: string;
   presetName?: string;
@@ -10,9 +12,64 @@ export interface ActiveTimer {
   durationSeconds: number;
   remainingSeconds: number;
   endsAt: number | null; // epoch ms when running
+  finishedAt?: number | null; // epoch ms when it reached 0
   status: 'running' | 'paused' | 'ringing';
   round: number;
   spawnedBranches: boolean;
+}
+
+export function reconcileTimersAt(timers: ActiveTimer[], now: number): ActiveTimer[] {
+  let changed = false;
+  const next = timers.map((t) => {
+    if (t.status !== 'running' || !t.endsAt) return t;
+    const rem = Math.max(0, Math.ceil((t.endsAt - now) / 1000));
+    if (rem === 0) {
+      changed = true;
+      return {
+        ...t,
+        remainingSeconds: 0,
+        finishedAt: t.endsAt,
+        endsAt: null,
+        status: 'ringing' as const,
+      };
+    }
+    if (rem !== t.remainingSeconds) {
+      changed = true;
+      return { ...t, remainingSeconds: rem };
+    }
+    return t;
+  });
+  return changed ? next : timers;
+}
+
+export function loadPersistedTimers(now = Date.now()): ActiveTimer[] {
+  try {
+    if (typeof localStorage === 'undefined') return [];
+    const raw = localStorage.getItem(ACTIVE_TIMERS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const valid = parsed.filter(
+      (t): t is ActiveTimer =>
+        Boolean(t && typeof t.id === 'string' && t.step && typeof t.step.label === 'string'),
+    );
+    return reconcileTimersAt(valid, now);
+  } catch {
+    return [];
+  }
+}
+
+function savePersistedTimers(timers: ActiveTimer[]): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (timers.length === 0) {
+      localStorage.removeItem(ACTIVE_TIMERS_KEY);
+    } else {
+      localStorage.setItem(ACTIVE_TIMERS_KEY, JSON.stringify(timers));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 function makeActiveFromStep(step: TimerStep, presetName?: string, now = Date.now()): ActiveTimer {
@@ -24,6 +81,7 @@ function makeActiveFromStep(step: TimerStep, presetName?: string, now = Date.now
     durationSeconds: dur,
     remainingSeconds: dur,
     endsAt: now + dur * 1000,
+    finishedAt: null,
     status: 'running',
     round: 1,
     spawnedBranches: false,
@@ -49,34 +107,49 @@ const TimerContext = createContext<TimerContextValue | null>(null);
 
 export function TimerProvider({ children }: { children: React.ReactNode }) {
   const { data } = useShishaStore();
-  const [timers, setTimers] = useState<ActiveTimer[]>([]);
+  const [timers, setTimers] = useState<ActiveTimer[]>(() => loadPersistedTimers());
   const [wakeLockActive, setWakeLockActive] = useState(false);
 
   const settingsRef = useRef(data.settings);
   settingsRef.current = data.settings;
+  const timersRef = useRef(timers);
+  timersRef.current = timers;
+
+  // Persist active timers to localStorage whenever list structure or status changes
+  const persistenceKey = timers
+    .map((t) => `${t.id}:${t.status}:${t.endsAt ?? ''}:${t.finishedAt ?? ''}:${t.round}:${t.remainingSeconds}:${t.spawnedBranches}`)
+    .join('|');
 
   useEffect(() => {
-    const id = window.setInterval(() => {
+    savePersistedTimers(timersRef.current);
+  }, [persistenceKey]);
+
+  // Reconcile immediately on interval, visibility return, and window focus
+  useEffect(() => {
+    const syncNow = () => {
       const now = Date.now();
-      setTimers((prev) => {
-        let changed = false;
-        const next = prev.map((t) => {
-          if (t.status !== 'running' || !t.endsAt) return t;
-          const rem = Math.max(0, Math.ceil((t.endsAt - now) / 1000));
-          if (rem === 0) {
-            changed = true;
-            return { ...t, remainingSeconds: 0, endsAt: null, status: 'ringing' as const };
-          }
-          if (rem !== t.remainingSeconds) {
-            changed = true;
-            return { ...t, remainingSeconds: rem };
-          }
-          return t;
-        });
-        return changed ? next : prev;
-      });
-    }, 250);
-    return () => window.clearInterval(id);
+      setTimers((prev) => reconcileTimersAt(prev, now));
+    };
+
+    const id = window.setInterval(syncNow, 250);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        syncNow();
+      } else {
+        savePersistedTimers(timersRef.current);
+      }
+    };
+    const onPageHide = () => savePersistedTimers(timersRef.current);
+
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('focus', syncNow);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('focus', syncNow);
+      window.removeEventListener('pagehide', onPageHide);
+    };
   }, []);
 
   const ringingTimers = timers.filter((t) => t.status === 'ringing');
@@ -92,9 +165,13 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
         settingsRef.current.alarmVolume,
         title,
       );
-    } else {
-      alarmEngine.stopRinging();
+      // If browser blocked autoplay on cold reload, unlock audio on first tap
+      const unlockOnGesture = () => alarmEngine.unlock();
+      window.addEventListener('pointerdown', unlockOnGesture, { once: true });
+      return () => window.removeEventListener('pointerdown', unlockOnGesture);
     }
+    alarmEngine.stopRinging();
+    return undefined;
   }, [ringingTimers.length]);
 
   useEffect(() => {
@@ -163,7 +240,7 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
     setTimers((prev) =>
       prev.map((t) =>
         t.id === id && t.status === 'paused'
-          ? { ...t, status: 'running', endsAt: now + t.remainingSeconds * 1000 }
+          ? { ...t, status: 'running', endsAt: now + t.remainingSeconds * 1000, finishedAt: null }
           : t,
       ),
     );
@@ -201,11 +278,11 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
 
       const nextList = [...prev];
       if (target.step.loop) {
-        // Keep looping timer running for next round + spawn any child branches once
         nextList[idx] = {
           ...target,
           remainingSeconds: target.durationSeconds,
           endsAt: now + target.durationSeconds * 1000,
+          finishedAt: null,
           status: 'running',
           round: target.round + 1,
           spawnedBranches: target.spawnedBranches || spawned.length > 0,
@@ -214,7 +291,6 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
           nextList.splice(idx + 1, 0, ...spawned);
         }
       } else {
-        // Replace completed timer with all its parallel nextSteps
         nextList.splice(idx, 1, ...spawned);
       }
       return nextList;
@@ -251,6 +327,7 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
               ...t,
               remainingSeconds: t.durationSeconds,
               endsAt: now + t.durationSeconds * 1000,
+              finishedAt: null,
               status: 'running',
             }
           : t,

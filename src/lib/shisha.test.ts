@@ -3,6 +3,7 @@ import { createInitialData } from './seed';
 import { checkMixAvailability, isTobaccoInStash, isTobaccoLowStock } from './stash';
 import { applyImportBundle, buildExportBundle, mergeShishaData, normalizeTimerPresets, parseImportPayload } from './storage';
 import { normalizeWebDavUrl } from './sync/webdav';
+import { reconcileTimersAt, type ActiveTimer } from '../store/useTimerStore';
 
 describe('stash tracking modes', () => {
   it('evaluates checkmark vs grams mode independently', () => {
@@ -132,5 +133,39 @@ describe('export, friend import, and LWW cloud merge', () => {
     );
     expect(normalizeWebDavUrl('https://nextcloud.stotak.cz')).toBe('https://nextcloud.stotak.cz');
     expect(normalizeWebDavUrl('http://10.0.2.4')).toBe('http://10.0.2.4');
+  });
+
+  it('reconciles persisted active timers after tab unload/reload', () => {
+    const base = 1_700_000_000_000;
+    const saved: ActiveTimer[] = [
+      {
+        id: 't1',
+        step: { id: 's1', label: 'Coal Heat-up', durationSeconds: 600, loop: false },
+        durationSeconds: 600,
+        remainingSeconds: 300,
+        endsAt: base + 300_000,
+        status: 'running',
+        round: 1,
+        spawnedBranches: false,
+      },
+      {
+        id: 't2',
+        step: { id: 's2', label: 'Prepare More Coals', durationSeconds: 4500, loop: false },
+        durationSeconds: 4500,
+        remainingSeconds: 4500,
+        endsAt: base + 4_500_000,
+        status: 'running',
+        round: 1,
+        spawnedBranches: false,
+      },
+    ];
+
+    // Simulate unlocking phone 400s later: t1 is overdue & ringing, t2 still has 4100s left
+    const reconciled = reconcileTimersAt(saved, base + 400_000);
+    expect(reconciled[0].status).toBe('ringing');
+    expect(reconciled[0].remainingSeconds).toBe(0);
+    expect(reconciled[0].finishedAt).toBe(base + 300_000);
+    expect(reconciled[1].status).toBe('running');
+    expect(reconciled[1].remainingSeconds).toBe(4100);
   });
 });

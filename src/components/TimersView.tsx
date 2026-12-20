@@ -216,8 +216,15 @@ export function TimersView() {
                       </div>
                     </div>
 
-                    <div className="font-mono text-3xl font-bold tracking-tight text-zinc-100">
-                      {formatSeconds(timer.remainingSeconds)}
+                    <div className="text-right">
+                      <div className="font-mono text-3xl font-bold tracking-tight text-zinc-100">
+                        {formatSeconds(timer.remainingSeconds)}
+                      </div>
+                      {isRinging && timer.finishedAt && Date.now() - timer.finishedAt > 5000 && (
+                        <div className="text-[11px] font-medium text-rose-300">
+                          Finished {formatSeconds(Math.floor((Date.now() - timer.finishedAt) / 1000))} ago
+                        </div>
+                      )}
                     </div>
                   </div>
 
