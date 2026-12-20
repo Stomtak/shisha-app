@@ -165,14 +165,17 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
         settingsRef.current.alarmVolume,
         title,
       );
-      // If browser blocked autoplay on cold reload, unlock audio on first tap
       const unlockOnGesture = () => alarmEngine.unlock();
       window.addEventListener('pointerdown', unlockOnGesture, { once: true });
-      return () => window.removeEventListener('pointerdown', unlockOnGesture);
+      return () => {
+        window.removeEventListener('pointerdown', unlockOnGesture);
+      };
     }
     alarmEngine.stopRinging();
     return undefined;
   }, [ringingTimers.length]);
+
+  useEffect(() => () => alarmEngine.stopRinging(), []);
 
   useEffect(() => {
     let active = true;
@@ -264,6 +267,7 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const acknowledgeTimer = useCallback((id: string) => {
+    alarmEngine.stopRinging();
     alarmEngine.unlock();
     const now = Date.now();
     setTimers((prev) => {
@@ -314,6 +318,7 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const dismissTimer = useCallback((id: string) => {
+    alarmEngine.stopRinging();
     setTimers((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
