@@ -33,6 +33,7 @@ interface TimerContextValue {
   startCustom: (name: string, durationSeconds: number, loop: boolean) => void;
   pauseTimer: (id: string) => void;
   resumeTimer: (id: string) => void;
+  adjustTimerSeconds: (id: string, deltaSeconds: number) => void;
   acknowledgeTimer: (id: string) => void;
   skipToNextStep: (id: string) => void;
   dismissTimer: (id: string) => void;
@@ -192,6 +193,23 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
     );
   }, []);
 
+  const adjustTimerSeconds = useCallback((id: string, deltaSeconds: number) => {
+    const now = Date.now();
+    setTimers((prev) =>
+      prev.map((t) => {
+        if (t.id !== id || t.status === 'ringing') return t;
+        const nextRemaining = Math.max(5, t.remainingSeconds + deltaSeconds);
+        const nextDuration = Math.max(t.durationSeconds, nextRemaining);
+        return {
+          ...t,
+          durationSeconds: nextDuration,
+          remainingSeconds: nextRemaining,
+          endsAt: t.status === 'running' ? now + nextRemaining * 1000 : null,
+        };
+      }),
+    );
+  }, []);
+
   const acknowledgeTimer = useCallback((id: string) => {
     alarmEngine.unlock();
     const now = Date.now();
@@ -290,6 +308,7 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
         startCustom,
         pauseTimer,
         resumeTimer,
+        adjustTimerSeconds,
         acknowledgeTimer,
         skipToNextStep,
         dismissTimer,

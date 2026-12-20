@@ -33,6 +33,7 @@ export function TimersView() {
     startCustom,
     pauseTimer,
     resumeTimer,
+    adjustTimerSeconds,
     acknowledgeTimer,
     skipToNextStep,
     dismissTimer,
@@ -62,6 +63,17 @@ export function TimersView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setEditingPreset(undefined);
+              setModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-500"
+          >
+            <Link2 className="h-3.5 w-3.5" /> Build Timer Chain
+          </button>
+
           <button
             type="button"
             onClick={() => {
@@ -240,6 +252,30 @@ export function TimersView() {
                             <Play className="h-3.5 w-3.5" /> Resume
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => adjustTimerSeconds(timer.id, -60)}
+                          className="rounded-xl border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
+                          title="Subtract 1 minute"
+                        >
+                          -1m
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => adjustTimerSeconds(timer.id, 60)}
+                          className="rounded-xl border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
+                          title="Add 1 minute"
+                        >
+                          +1m
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => adjustTimerSeconds(timer.id, 300)}
+                          className="rounded-xl border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
+                          title="Add 5 minutes"
+                        >
+                          +5m
+                        </button>
                         {nextStep && (
                           <button
                             type="button"
@@ -374,10 +410,10 @@ export function TimersView() {
                         setEditingPreset(preset);
                         setModalOpen(true);
                       }}
-                      className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                      className="inline-flex items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
                       title="Edit preset / chain"
                     >
-                      <Edit3 className="h-4 w-4" />
+                      <Edit3 className="h-3.5 w-3.5" /> Edit
                     </button>
                     <button
                       type="button"
