@@ -8,8 +8,15 @@ function encodeBasicAuth(username: string, password: string): string {
   return `Basic ${btoa(binary)}`;
 }
 
+export function normalizeWebDavUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed.replace(/^\/+/, '')}`;
+}
+
 function joinDavUrl(baseUrl: string, filePath: string): string {
-  const cleanBase = baseUrl.replace(/\/+$/, '');
+  const cleanBase = normalizeWebDavUrl(baseUrl).replace(/\/+$/, '');
   const cleanPath = filePath.startsWith('/') ? filePath : `/${filePath}`;
   return `${cleanBase}${cleanPath}`;
 }

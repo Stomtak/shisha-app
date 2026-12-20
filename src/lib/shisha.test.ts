@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createInitialData } from './seed';
 import { checkMixAvailability, isTobaccoInStash, isTobaccoLowStock } from './stash';
 import { applyImportBundle, buildExportBundle, mergeShishaData, normalizeTimerPresets, parseImportPayload } from './storage';
+import { normalizeWebDavUrl } from './sync/webdav';
 
 describe('stash tracking modes', () => {
   it('evaluates checkmark vs grams mode independently', () => {
@@ -120,5 +121,13 @@ describe('export, friend import, and LWW cloud merge', () => {
     expect(migrated[0].steps[1]).toMatchObject({ label: 'Ash Coals', durationSeconds: 900, loop: true });
     expect(migrated[1].steps).toHaveLength(1);
     expect(migrated[1].steps[0].loop).toBe(true);
+  });
+
+  it('prepends https:// to WebDAV URLs missing a protocol', () => {
+    expect(normalizeWebDavUrl('nextcloud.stotak.cz/remote.php/dav/files/stotak')).toBe(
+      'https://nextcloud.stotak.cz/remote.php/dav/files/stotak',
+    );
+    expect(normalizeWebDavUrl('https://nextcloud.stotak.cz')).toBe('https://nextcloud.stotak.cz');
+    expect(normalizeWebDavUrl('http://10.0.2.4')).toBe('http://10.0.2.4');
   });
 });
