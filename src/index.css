@@ -18,3 +18,30 @@
   background: #3f3f46;
   border-radius: 9999px;
 }
+
+/* "What should I smoke?" reel */
+.gamba-bulb {
+  animation: gamba-blink 1.2s steps(1) infinite;
+}
+.gamba-coin {
+  opacity: 0;
+  animation: gamba-coin 1s ease-out;
+}
+.gamba-win {
+  animation: gamba-win 0.45s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes gamba-blink {
+  0%, 100% { opacity: 1; box-shadow: 0 0 8px 1px rgb(251 191 36 / 0.8); }
+  50% { opacity: 0.25; box-shadow: none; }
+}
+@keyframes gamba-coin {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.4); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) rotate(300deg); }
+}
+@keyframes gamba-win {
+  from { opacity: 0; transform: scale(0.6); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gamba-bulb, .gamba-coin, .gamba-win { animation: none; }
+}

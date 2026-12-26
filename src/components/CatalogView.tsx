@@ -1,10 +1,11 @@
-import { FlaskConical, Leaf, Plus, Search } from 'lucide-react';
+import { Dices, FlaskConical, Leaf, Plus, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { checkMixAvailability, isTobaccoInStash } from '../lib/stash';
 import { useShishaStore } from '../store/useShishaStore';
 import type { Mix, Tobacco } from '../types/shisha';
 import { MixCard } from './MixesView';
 import { MixModal } from './MixModal';
+import { SuggestModal } from './SuggestModal';
 import { TobaccoCard } from './TobaccosView';
 import { TobaccoModal } from './TobaccoModal';
 
@@ -19,6 +20,8 @@ export function CatalogView() {
   const [kindFilter, setKindFilter] = useState<'all' | 'tobacco' | 'mix'>('all');
   const [editingTobacco, setEditingTobacco] = useState<Tobacco | null | undefined>(undefined);
   const [editingMix, setEditingMix] = useState<Mix | null | undefined>(undefined);
+
+  const [suggesting, setSuggesting] = useState(false);
 
   const mode = data.settings.stashMode;
 
@@ -78,7 +81,14 @@ export function CatalogView() {
             Combined view of your individual tobaccos and mix recipes ({entries.length} items)
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSuggesting(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+          >
+            <Dices className="h-3.5 w-3.5" /> What should I smoke?
+          </button>
           <button
             type="button"
             onClick={() => setEditingTobacco(null)}
@@ -160,6 +170,8 @@ export function CatalogView() {
           )}
         </div>
       )}
+
+      {suggesting && <SuggestModal onClose={() => setSuggesting(false)} />}
 
       {editingTobacco !== undefined && (
         <TobaccoModal

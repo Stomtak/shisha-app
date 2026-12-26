@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
+import { searchBrands, searchFlavors, tagsFor, type CatalogFlavor } from '../lib/catalog';
+import { useCatalog } from '../lib/useCatalog';
+import { useShishaStore } from '../store/useShishaStore';
 import type { LeafType, StashMode, Tobacco } from '../types/shisha';
+import { SuggestInput } from './SuggestInput';
 
 interface TobaccoModalProps {
   initial?: Tobacco;
@@ -17,6 +21,7 @@ const LEAF_TYPES: Array<{ value: LeafType; label: string }> = [
 ];
 
 export function TobaccoModal({ initial, stashMode, onSave, onClose }: TobaccoModalProps) {
+  const catalog = useCatalog(useShishaStore().data.tobaccos);
   const [brand, setBrand] = useState(initial?.brand ?? '');
   const [flavor, setFlavor] = useState(initial?.flavor ?? '');
   const [line, setLine] = useState(initial?.line ?? '');
@@ -28,6 +33,22 @@ export function TobaccoModal({ initial, stashMode, onSave, onClose }: TobaccoMod
   const [notes, setNotes] = useState(initial?.notes ?? '');
   const [inStash, setInStash] = useState(initial?.inStash ?? true);
   const [grams, setGrams] = useState(initial?.grams ?? (initial?.inStash === false ? 0 : 100));
+
+  const [autoTags, setAutoTags] = useState('');
+  const [tasteUnknown, setTasteUnknown] = useState(false);
+  const pickFlavor = (picked: CatalogFlavor) => {
+    setBrand(picked.brand);
+    setFlavor(picked.flavor);
+    setLine(picked.line ?? '');
+    if (picked.leafType) setLeafType(picked.leafType);
+    // Only replace tags that came from an earlier pick, never ones typed by hand
+    if (!tagsText.trim() || tagsText === autoTags) {
+      const tags = tagsFor(picked).join(', ');
+      setTasteUnknown(!tags);
+      setTagsText(tags);
+      setAutoTags(tags);
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,21 +97,34 @@ export function TobaccoModal({ initial, stashMode, onSave, onClose }: TobaccoMod
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-400">Brand *</label>
-              <input
-                required
+              <label htmlFor="tobacco-brand" className="mb-1 block text-xs font-medium text-zinc-400">
+                Brand *
+              </label>
+              <SuggestInput
+                id="tobacco-brand"
+                ariaLabel="Brand"
                 value={brand}
-                onChange={(e) => setBrand(e.target.value)}
+                onChange={setBrand}
+                suggestions={searchBrands(catalog, brand)}
+                onPick={setBrand}
+                primary={(b) => b}
                 placeholder="e.g. MustHave, Darkside"
                 className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-rose-500 focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-400">Flavor *</label>
-              <input
-                required
+              <label htmlFor="tobacco-flavor" className="mb-1 block text-xs font-medium text-zinc-400">
+                Flavor *
+              </label>
+              <SuggestInput
+                id="tobacco-flavor"
+                ariaLabel="Flavor"
                 value={flavor}
-                onChange={(e) => setFlavor(e.target.value)}
+                onChange={setFlavor}
+                suggestions={searchFlavors(catalog, brand, flavor)}
+                onPick={pickFlavor}
+                primary={(f) => f.flavor}
+                secondary={(f) => [f.brand, f.line].filter(Boolean).join(' · ')}
                 placeholder="e.g. Pinkman, Supernova"
                 className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-rose-500 focus:outline-none"
               />
@@ -213,6 +247,11 @@ export function TobaccoModal({ initial, stashMode, onSave, onClose }: TobaccoMod
               placeholder="berry, citrus, icy, sweet, sour"
               className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-rose-500 focus:outline-none"
             />
+            {tasteUnknown && !tagsText.trim() && (
+              <p className="mt-1 text-xs text-zinc-400">
+                We don&apos;t know what this one tastes like yet. Add your own tags.
+              </p>
+            )}
           </div>
 
           <div>

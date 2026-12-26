@@ -1,12 +1,21 @@
-import { CheckCircle2, Edit3, FlaskConical, Plus, Search, Star, Trash2, Users } from 'lucide-react';
+import { CheckCircle2, Edit3, FlaskConical, Plus, Scale, Search, Star, Trash2, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { splitBowl } from '../lib/insights';
 import { checkMixAvailability } from '../lib/stash';
 import { useShishaStore } from '../store/useShishaStore';
 import type { Mix } from '../types/shisha';
 import { MixModal } from './MixModal';
 
+const DEFAULT_BOWL_GRAMS = 18;
+
 export function MixCard({ mix, onEdit }: { mix: Mix; onEdit: (m: Mix) => void }) {
   const { data, deleteMix } = useShishaStore();
+  const [weighing, setWeighing] = useState(false);
+  const [bowlGramsText, setBowlGramsText] = useState(String(DEFAULT_BOWL_GRAMS));
+  const grams = splitBowl(
+    mix.ingredients.map((i) => i.percentage),
+    Number(bowlGramsText) || 0,
+  );
   const availability = checkMixAvailability(mix, data.tobaccos, data.settings.stashMode);
 
   return (
@@ -40,7 +49,10 @@ export function MixCard({ mix, onEdit }: { mix: Mix; onEdit: (m: Mix) => void })
                 <span className="text-zinc-200">
                   <span className="text-zinc-400">{ing.brand}</span> {ing.flavor}
                 </span>
-                <span className="font-semibold text-violet-300">{ing.percentage}%</span>
+                <span className="font-semibold text-violet-300">
+                  {weighing && <span className="mr-2 text-zinc-100">{grams[i]}g</span>}
+                  {ing.percentage}%
+                </span>
               </div>
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
                 <div
@@ -51,6 +63,20 @@ export function MixCard({ mix, onEdit }: { mix: Mix; onEdit: (m: Mix) => void })
             </div>
           ))}
         </div>
+
+        {weighing && (
+          <label className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-300">
+            Bowl size in grams
+            <input
+              type="number"
+              min={1}
+              max={200}
+              value={bowlGramsText}
+              onChange={(e) => setBowlGramsText(e.target.value)}
+              className="w-20 rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1 text-right text-sm text-zinc-100 focus:border-violet-500 focus:outline-none"
+            />
+          </label>
+        )}
 
         {(mix.bowl || mix.pack || mix.coals) && (
           <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] text-zinc-400">
@@ -108,6 +134,19 @@ export function MixCard({ mix, onEdit }: { mix: Mix; onEdit: (m: Mix) => void })
         </span>
 
         <div className="flex items-center gap-1">
+          <button
+            type="button"
+            aria-pressed={weighing}
+            onClick={() => setWeighing((v) => !v)}
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium ${
+              weighing
+                ? 'bg-violet-500/20 text-violet-200'
+                : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100'
+            }`}
+            title="Show grams per ingredient"
+          >
+            <Scale className="h-4 w-4" /> Grams
+          </button>
           <button
             type="button"
             onClick={() => onEdit(mix)}

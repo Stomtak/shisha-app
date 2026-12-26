@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
+import { searchBrands, searchFlavors } from '../lib/catalog';
+import { useCatalog } from '../lib/useCatalog';
 import type { Mix, MixIngredient, Tobacco } from '../types/shisha';
+import { SuggestInput } from './SuggestInput';
 
 interface MixModalProps {
   initial?: Mix;
@@ -10,6 +13,7 @@ interface MixModalProps {
 }
 
 export function MixModal({ initial, tobaccos, onSave, onClose }: MixModalProps) {
+  const catalog = useCatalog(tobaccos);
   const activeTobaccos = tobaccos.filter((t) => !t.deleted);
   const [name, setName] = useState(initial?.name ?? '');
   const [rating, setRating] = useState(initial?.rating ?? 8.5);
@@ -170,19 +174,28 @@ export function MixModal({ initial, tobaccos, onSave, onClose }: MixModalProps) 
                   )}
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <input
-                    required
+                  <SuggestInput
+                    ariaLabel={`Ingredient ${idx + 1} brand`}
                     value={ing.brand}
-                    onChange={(e) => updateIngredient(idx, { brand: e.target.value, tobaccoId: undefined })}
+                    onChange={(brand) => updateIngredient(idx, { brand, tobaccoId: undefined })}
+                    suggestions={searchBrands(catalog, ing.brand)}
+                    onPick={(brand) => updateIngredient(idx, { brand, tobaccoId: undefined })}
+                    primary={(b) => b}
                     placeholder="Brand"
-                    className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-rose-500 focus:outline-none"
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-rose-500 focus:outline-none"
                   />
-                  <input
-                    required
+                  <SuggestInput
+                    ariaLabel={`Ingredient ${idx + 1} flavor`}
                     value={ing.flavor}
-                    onChange={(e) => updateIngredient(idx, { flavor: e.target.value, tobaccoId: undefined })}
+                    onChange={(flavor) => updateIngredient(idx, { flavor, tobaccoId: undefined })}
+                    suggestions={searchFlavors(catalog, ing.brand, ing.flavor)}
+                    onPick={({ brand, flavor }) =>
+                      updateIngredient(idx, { brand, flavor, tobaccoId: undefined })
+                    }
+                    primary={(f) => f.flavor}
+                    secondary={(f) => [f.brand, f.line].filter(Boolean).join(' · ')}
                     placeholder="Flavor"
-                    className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-rose-500 focus:outline-none"
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-rose-500 focus:outline-none"
                   />
                 </div>
               </div>

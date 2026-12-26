@@ -1,4 +1,5 @@
 import {
+  BarChart3,
   BellRing,
   Check,
   Cloud,
@@ -11,12 +12,13 @@ import {
 } from 'lucide-react';
 import { formatSeconds, useTimers } from '../store/useTimerStore';
 
-export type NavTab = 'all' | 'tobaccos' | 'mixes' | 'timers' | 'sync' | 'settings';
+export type NavTab = 'all' | 'tobaccos' | 'mixes' | 'ratings' | 'timers' | 'sync' | 'settings';
 
 const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'all', label: 'All', icon: LayoutGrid },
   { id: 'tobaccos', label: 'Tobaccos', icon: Leaf },
   { id: 'mixes', label: 'Mixes', icon: FlaskConical },
+  { id: 'ratings', label: 'Taste', icon: BarChart3 },
   { id: 'timers', label: 'Timers', icon: Timer },
   { id: 'sync', label: 'Sync & Share', icon: Cloud },
   { id: 'settings', label: 'Settings', icon: Settings },
@@ -162,12 +164,12 @@ export function Layout({
               key={item.id}
               type="button"
               onClick={() => onTabChange(item.id)}
-              className={`relative flex flex-1 flex-col items-center gap-0.5 rounded-lg py-1 text-[10px] font-medium ${
+              className={`relative flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-lg py-1 text-[10px] font-medium ${
                 active ? 'text-rose-400' : 'text-zinc-500'
               }`}
             >
               <Icon className="h-4 w-4" />
-              <span className="truncate">{item.label.split(' ')[0]}</span>
+              <span className="max-w-full truncate">{item.label.split(' ')[0]}</span>
               {item.id === 'timers' && (runningCount > 0 || ringingTimers.length > 0) && (
                 <span
                   className={`absolute right-2 top-0.5 h-2 w-2 rounded-full ${

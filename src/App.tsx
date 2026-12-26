@@ -2,6 +2,7 @@ import { Component, useState, type ErrorInfo, type ReactNode } from 'react';
 import { CatalogView } from './components/CatalogView';
 import { Layout, type NavTab } from './components/Layout';
 import { MixesView } from './components/MixesView';
+import { RatingsView } from './components/RatingsView';
 import { SettingsView } from './components/SettingsView';
 import { SyncExportView } from './components/SyncExportView';
 import { TimersView } from './components/TimersView';
@@ -68,6 +69,7 @@ export function App() {
             {tab === 'all' && <CatalogView />}
             {tab === 'tobaccos' && <TobaccosView />}
             {tab === 'mixes' && <MixesView />}
+            {tab === 'ratings' && <RatingsView />}
             {tab === 'timers' && <TimersView />}
             {tab === 'sync' && <SyncExportView />}
             {tab === 'settings' && <SettingsView />}

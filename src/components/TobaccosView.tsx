@@ -1,8 +1,9 @@
-import { CheckCircle2, Circle, Edit3, Flame, Minus, Plus, Search, Star, Trash2, Users } from 'lucide-react';
+import { CheckCircle2, Circle, Edit3, Flame, Minus, Plus, Search, ShoppingCart, Star, Trash2, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { isTobaccoInStash, isTobaccoLowStock } from '../lib/stash';
 import { useShishaStore } from '../store/useShishaStore';
 import type { Tobacco } from '../types/shisha';
+import { ShoppingListModal } from './ShoppingListModal';
 import { TobaccoModal } from './TobaccoModal';
 
 export function TobaccoCard({
@@ -167,6 +168,7 @@ export function TobaccosView() {
   const [stashOnly, setStashOnly] = useState(false);
   const [sortBy, setSortBy] = useState<'rating' | 'brand' | 'recent'>('rating');
   const [modalOpen, setModalOpen] = useState(false);
+  const [shoppingOpen, setShoppingOpen] = useState(false);
   const [editing, setEditing] = useState<Tobacco | undefined>();
 
   const mode = data.settings.stashMode;
@@ -204,16 +206,25 @@ export function TobaccosView() {
             {filtered.length} shown · {inStashCount} in stash ({mode === 'grams' ? 'grams mode' : 'checkmark mode'})
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setEditing(undefined);
-            setModalOpen(true);
-          }}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-sm font-medium text-white shadow hover:bg-rose-500"
-        >
-          <Plus className="h-4 w-4" /> Add Tobacco
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShoppingOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 px-3.5 py-2 text-sm font-medium text-zinc-200 hover:bg-zinc-800"
+          >
+            <ShoppingCart className="h-4 w-4" /> Shopping List
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setEditing(undefined);
+              setModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-sm font-medium text-white shadow hover:bg-rose-500"
+          >
+            <Plus className="h-4 w-4" /> Add Tobacco
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -266,6 +277,8 @@ export function TobaccosView() {
           ))}
         </div>
       )}
+
+      {shoppingOpen && <ShoppingListModal onClose={() => setShoppingOpen(false)} />}
 
       {modalOpen && (
         <TobaccoModal
