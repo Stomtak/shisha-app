@@ -52,9 +52,23 @@ export async function forFile(
   return Object.keys(photos).length > 0 ? { ...file, photos } : file;
 }
 
-/** Canonical remote-facing payload without volatile export metadata, for change detection. */
+const sortById = <T extends { id: string }>(arr?: T[]): T[] =>
+  Array.isArray(arr) ? [...arr].sort((a, b) => a.id.localeCompare(b.id)) : [];
+
+/** Canonical remote-facing payload without volatile export metadata or array-order noise. */
 export function remoteComparable(data: ShishaData): string {
-  const { exportedAt: _at, exportedBy: _by, photos: _photos, settings, ...rest } = data;
+  const {
+    exportedAt: _at,
+    exportedBy: _by,
+    photos: _photos,
+    settings,
+    tobaccos,
+    mixes,
+    timerPresets,
+    sessions,
+    routines,
+    ...rest
+  } = data;
   const {
     hiddenHere: _hiddenHere,
     syncProvider: _provider,
@@ -63,7 +77,20 @@ export function remoteComparable(data: ShishaData): string {
     gdrive: _gdrive,
     ...sharedSettings
   } = settings ?? ({} as ShishaData['settings']);
-  return JSON.stringify({ ...rest, settings: sharedSettings });
+  const sortedSettings = Object.fromEntries(
+    Object.entries(sharedSettings)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => a.localeCompare(b)),
+  );
+  return JSON.stringify({
+    ...rest,
+    tobaccos: sortById(tobaccos),
+    mixes: sortById(mixes),
+    timerPresets: sortById(timerPresets),
+    sessions: sortById(sessions),
+    routines: sortById(routines),
+    settings: sortedSettings,
+  });
 }
 
 export function sameRemoteDiary(merged: ShishaData, remote: ShishaData | null): boolean {
@@ -96,9 +123,11 @@ export async function runCloudSync(
     return result();
   }
 
-  // Skip PUT when remote already holds the exact merged diary (prevents Nextcloud 423 lock storms during polling)
-  if (!sameRemoteDiary(merged, remote)) {
+  // Skip PUT when remote already holds the exact merged diary (unless orphaned files await cleanup)
+  const needsPush = !sameRemoteDiary(merged, remote) || Boolean(provider.hasPendingCleanup?.());
+  if (needsPush) {
     await provider.push(forRemote(merged));
+    await provider.cleanup?.();
   }
   hooks.onMerged?.(merged);
   // Trouble with photos must not look like the diary didn't sync

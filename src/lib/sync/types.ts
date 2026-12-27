@@ -30,4 +30,8 @@ export interface CloudSyncProvider {
   readonly photos?: PhotoStore;
   pull(): Promise<ShishaData | null>;
   push(data: ShishaData): Promise<void>;
+  /** True when orphaned remote files are queued for removal once merged state is pushed. */
+  hasPendingCleanup?(): boolean;
+  /** Removes orphaned remote files after merged state has been safely pushed. */
+  cleanup?(): Promise<void>;
 }

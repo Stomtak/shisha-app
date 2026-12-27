@@ -15,6 +15,7 @@ import { isLocalFileSyncSupported } from '../lib/sync/localfile';
 import { useShishaStore } from '../store/useShishaStore';
 import type { ExportBundle, ImportStrategy, SyncProviderType } from '../types/shisha';
 import { builtInClientId, cleanClientId, clearGoogleToken, googleTokenRemainingMs } from '../lib/sync/gdrive';
+import { getWebDavDeviceId } from '../lib/sync/webdav';
 import { GoogleDriveHelp } from './GoogleDriveHelp';
 import { LocalFileSync } from './LocalFileSync';
 
@@ -453,8 +454,12 @@ export function SyncExportView() {
               />
             </div>
             <p className="sm:col-span-2 text-[11px] text-zinc-500">
-              Note: Nextcloud WebDAV from a browser requires CORS headers allowing this app&apos;s
-              origin, or you can use Local Sync File pointed at your Nextcloud desktop sync folder.
+              Each device writes its own file next to this path (this device:{' '}
+              <span className="font-mono text-zinc-400">{getWebDavDeviceId()}</span>) to avoid lock
+              conflicts and merges all devices on sync. Peer files inactive for 6+ months are merged
+              and moved to trash automatically. Nextcloud WebDAV from a browser requires CORS
+              headers allowing this app&apos;s origin, or use Local Sync File with the Nextcloud
+              desktop client.
             </p>
           </div>
         )}

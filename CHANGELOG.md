@@ -2,6 +2,12 @@
 
 What changed in each version of [Shisha Diary](https://tabak.stotak.cz). The version you are using is at the bottom of the sidebar, on a phone at the bottom of Settings.
 
+## 0.4.4
+
+*27 December 2026*
+
+- Store WebDAV / Nextcloud sync in per-device files (`shisha-diary.<deviceId>.json`) merged on pull to avoid write-write lock conflicts, with ETag caching and automatic cleanup of orphaned peer files inactive for 6+ months.
+
 ## 0.4.3
 
 *27 December 2026*
