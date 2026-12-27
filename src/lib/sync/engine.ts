@@ -1,6 +1,6 @@
 import type { AppSettings, ShishaData } from '../../types/shisha';
 import { mergeShishaData } from '../storage';
-import { GoogleDriveSyncProvider } from './gdrive';
+import { builtInClientId, GoogleDriveSyncProvider } from './gdrive';
 import { LocalFileSyncProvider } from './localfile';
 import type { CloudSyncProvider, SyncResult } from './types';
 import { WebDavSyncProvider } from './webdav';
@@ -13,9 +13,14 @@ export function createSyncProvider(
     case 'webdav':
       if (!settings.webdav?.url) return null;
       return new WebDavSyncProvider(settings.webdav);
-    case 'gdrive':
-      if (!settings.gdrive?.clientId) return null;
-      return new GoogleDriveSyncProvider(settings.gdrive, interactive);
+    case 'gdrive': {
+      const clientId = settings.gdrive?.clientId.trim() || builtInClientId();
+      if (!clientId) throw new Error('Enter your Google Client ID first.');
+      return new GoogleDriveSyncProvider(
+        { fileName: settings.gdrive?.fileName ?? '', clientId },
+        interactive,
+      );
+    }
     case 'localfile':
       return new LocalFileSyncProvider();
     default:

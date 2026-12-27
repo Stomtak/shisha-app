@@ -23,7 +23,7 @@ Offline-first, zero-backend PWA for tracking hookah tobaccos, mix recipes, coal 
   - **Repeat on Done**: alarm rings continuously until you click Done, then automatically starts the next round.
   - Web Audio synthesized alarm tones + vibration + Screen Wake Lock.
 - **Portable Export & Friend Ratings**: export tobaccos/mixes as JSON and import friends' diaries either as friend ratings (keeping your own scores) or merged into your list.
-- **Zero-Backend Cloud Auto-Sync**: Nextcloud / WebDAV, Google Drive (`drive.appdata` via GIS OAuth2), or Local Sync File (File System Access API for Syncthing / Nextcloud desktop / MCP).
+- **Zero-Backend Cloud Auto-Sync**: Nextcloud / WebDAV, Google Drive (`drive.appdata` via GIS OAuth2; if you host the app yourself, enter your own Client ID), or Local Sync File (File System Access API for Syncthing / Nextcloud desktop / MCP).
 - **MCP Server (`mcp/server.mjs`)**: lets an AI agent inspect your available stash and cook/save new mixes.
 
 ## Third-party models

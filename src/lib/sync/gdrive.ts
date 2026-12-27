@@ -60,6 +60,27 @@ function loadGisScript(): Promise<void> {
   return gisLoadedPromise;
 }
 
+/**
+ * Finds the Client ID in pasted text. Chat apps turn it into a link and phone keyboards add
+ * spaces or capitals, and Google then doesn't know the client. Empty when there is none.
+ */
+export function cleanClientId(text: string): string {
+  const plain = text.replace(/[^\x21-\x7e]/g, '').toLowerCase();
+  return plain.match(/\d+(-[a-z0-9]+)?\.apps\.googleusercontent\.com/)?.[0] ?? '';
+}
+
+// Public by design. Google only accepts it from the addresses registered for it, so an app
+// hosted elsewhere needs its own.
+const BUILT_IN = {
+  host: 'tabak.stotak.cz',
+  clientId: '757980199489-ilftnlaoca3pvi80bdfvjv8qvo1l1pef.apps.googleusercontent.com',
+};
+
+/** The Client ID that comes with the app, or empty where Google would refuse it. */
+export function builtInClientId(host = window.location.hostname, dev = import.meta.env.DEV): string {
+  return host === BUILT_IN.host || (dev && host === 'localhost') ? BUILT_IN.clientId : '';
+}
+
 /** What to tell the user when Google's window ends without an answer. */
 export function signInProblem(type?: string): string {
   switch (type) {
@@ -97,8 +118,9 @@ export async function requestGoogleAccessToken(
   clientId: string,
   interactive = true,
 ): Promise<string> {
-  if (!clientId.trim()) {
-    throw new Error('Google OAuth Client ID is required.');
+  const id = cleanClientId(clientId);
+  if (!id) {
+    throw new Error('This is not a Google Client ID. It ends with .apps.googleusercontent.com.');
   }
   if (cachedToken && Date.now() < cachedToken.expiresAt - 30_000) {
     return cachedToken.token;
@@ -118,7 +140,7 @@ export async function requestGoogleAccessToken(
     // A sign-in finished after this still stores the token for the next try
     const limit = window.setTimeout(() => reject(new Error(signInProblem())), SIGN_IN_LIMIT_MS);
     const client = oauth2.initTokenClient({
-      client_id: clientId.trim(),
+      client_id: id,
       scope: DRIVE_SCOPE,
       error_callback: (err) => {
         window.clearTimeout(limit);

@@ -16,6 +16,7 @@ import {
 } from '../lib/sync/localfile';
 import { useShishaStore } from '../store/useShishaStore';
 import type { ExportBundle, ImportStrategy, SyncProviderType } from '../types/shisha';
+import { builtInClientId, cleanClientId } from '../lib/sync/gdrive';
 import { GoogleDriveHelp } from './GoogleDriveHelp';
 
 export function SyncExportView() {
@@ -105,6 +106,55 @@ export function SyncExportView() {
   };
 
   const provider = data.settings.syncProvider;
+
+  const builtIn = builtInClientId();
+  const typedClientId = data.settings.gdrive?.clientId.trim() ?? '';
+  const ownClient = typedClientId !== '' && cleanClientId(typedClientId) !== builtIn;
+  const googleFields = (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="sm:col-span-2">
+        <label className="mb-1 block text-xs text-zinc-400">Client ID</label>
+        <input
+          value={data.settings.gdrive?.clientId ?? ''}
+          onChange={(e) =>
+            updateSettings({
+              gdrive: { ...data.settings.gdrive!, clientId: e.target.value },
+            })
+          }
+          onBlur={(e) => {
+            const clientId = cleanClientId(e.target.value);
+            if (clientId && clientId !== e.target.value)
+              updateSettings({ gdrive: { ...data.settings.gdrive!, clientId } });
+          }}
+          aria-label="Client ID"
+          autoCapitalize="none"
+          autoCorrect="off"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="1234567890-xxxx.apps.googleusercontent.com"
+          className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
+        />
+        {data.settings.gdrive?.clientId.trim() && !cleanClientId(data.settings.gdrive.clientId) && (
+          <p className="mt-1 text-xs text-amber-300">
+            This is not a whole Client ID. It starts with a number and ends with
+            .apps.googleusercontent.com.
+          </p>
+        )}
+      </div>
+      <div>
+        <label className="mb-1 block text-xs text-zinc-400">Sync File Name</label>
+        <input
+          value={data.settings.gdrive?.fileName ?? 'shisha-diary.json'}
+          onChange={(e) =>
+            updateSettings({
+              gdrive: { ...data.settings.gdrive!, fileName: e.target.value },
+            })
+          }
+          className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
+        />
+      </div>
+    </div>
+  );
 
   return (
     <div className="space-y-6">
@@ -397,39 +447,39 @@ export function SyncExportView() {
         )}
 
         {provider === 'gdrive' && (
-          <div className="grid grid-cols-1 gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-4 sm:grid-cols-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2">
-              <p className="min-w-0 flex-1 basis-48 text-xs text-zinc-300">
-                Your diary goes into a hidden folder that only this app can open. Google needs a free
-                Client ID for it.
-              </p>
-              <GoogleDriveHelp />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs text-zinc-400">Client ID</label>
-              <input
-                value={data.settings.gdrive?.clientId ?? ''}
-                onChange={(e) =>
-                  updateSettings({
-                    gdrive: { ...data.settings.gdrive!, clientId: e.target.value },
-                  })
-                }
-                placeholder="1234567890-xxxx.apps.googleusercontent.com"
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-zinc-400">Sync File Name</label>
-              <input
-                value={data.settings.gdrive?.fileName ?? 'shisha-diary.json'}
-                onChange={(e) =>
-                  updateSettings({
-                    gdrive: { ...data.settings.gdrive!, fileName: e.target.value },
-                  })
-                }
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
-              />
-            </div>
+          <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950 p-4">
+            {builtIn ? (
+              <>
+                <p className="text-xs text-zinc-300">
+                  Your diary goes into a hidden folder in your own Google Drive. Only this app can open
+                  it. Press <strong className="text-zinc-100">Sync Now</strong> and sign in with Google.
+                </p>
+                <details open={ownClient || undefined}>
+                  <summary className="cursor-pointer text-xs text-zinc-400 hover:text-zinc-200">
+                    Use my own Client ID
+                  </summary>
+                  <div className="mt-3 space-y-3">
+                    <p className="text-xs text-zinc-400">
+                      You don&apos;t need this. Devices with a different Client ID don&apos;t see each
+                      other&apos;s data. Leave it empty to use the one from the app.
+                    </p>
+                    <GoogleDriveHelp />
+                    {googleFields}
+                  </div>
+                </details>
+              </>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="min-w-0 flex-1 basis-48 text-xs text-zinc-300">
+                    Your diary goes into a hidden folder that only this app can open. Google needs a
+                    free Client ID for it.
+                  </p>
+                  <GoogleDriveHelp />
+                </div>
+                {googleFields}
+              </>
+            )}
           </div>
         )}
 
