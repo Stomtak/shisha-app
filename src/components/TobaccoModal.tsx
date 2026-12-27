@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { findByBarcode, parseTypedBarcode, withBarcode } from '../lib/barcode';
-import { savePhoto, shrinkPhoto } from '../lib/blobStore';
+import { shrinkPhoto } from '../lib/blobStore';
 import { searchBrands, searchFlavors, tagsFor, type CatalogFlavor } from '../lib/catalog';
 import { useCatalog } from '../lib/useCatalog';
 import { useShishaStore } from '../store/useShishaStore';
@@ -133,7 +133,7 @@ export function TobaccoModal({
   onSave,
   onClose,
 }: TobaccoModalProps) {
-  const { data } = useShishaStore();
+  const { data, setTobaccoPhoto } = useShishaStore();
   const catalog = useCatalog(data.tobaccos);
   const formId = useId();
   const start: Partial<Tobacco> = initial ?? prefill ?? {};
@@ -314,7 +314,7 @@ export function TobaccoModal({
     if (photo !== undefined && id) {
       setSaving(true);
       try {
-        await savePhoto(id, photo);
+        await setTobaccoPhoto(id, photo);
       } catch {
         setSaving(false);
         setError(
@@ -554,6 +554,46 @@ export function TobaccoModal({
           </div>
 
           <div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="tobacco-price" className={LABEL}>
+                  Pack price ({data.settings.currency})
+                </label>
+                <input
+                  id="tobacco-price"
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step="any"
+                  value={priceText}
+                  onChange={(e) => setPriceText(e.target.value)}
+                  className={INPUT}
+                />
+              </div>
+              <div>
+                <label htmlFor="tobacco-pack" className={LABEL}>
+                  Pack size (grams)
+                </label>
+                <input
+                  id="tobacco-pack"
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step="any"
+                  value={packText}
+                  onChange={(e) => setPackText(e.target.value)}
+                  className={INPUT}
+                />
+              </div>
+            </div>
+            {Number(priceText) > 0 && !(Number(packText) > 0) && (
+              <p className="mt-1 text-xs text-zinc-400">
+                Add the pack size too, so your stats know what a gram costs.
+              </p>
+            )}
+          </div>
+
+          <div>
             <label htmlFor="tobacco-notes" className={LABEL}>
               Notes
             </label>
@@ -607,34 +647,6 @@ export function TobaccoModal({
                 value={heatResistance}
                 onChange={setHeatResistance}
               />
-              <div>
-                <label htmlFor="tobacco-price" className={LABEL}>
-                  Pack price ({data.settings.currency})
-                </label>
-                <input
-                  id="tobacco-price"
-                  type="number"
-                  min={0}
-                  step="any"
-                  value={priceText}
-                  onChange={(e) => setPriceText(e.target.value)}
-                  className={INPUT}
-                />
-              </div>
-              <div>
-                <label htmlFor="tobacco-pack" className={LABEL}>
-                  Pack size (grams)
-                </label>
-                <input
-                  id="tobacco-pack"
-                  type="number"
-                  min={0}
-                  step="any"
-                  value={packText}
-                  onChange={(e) => setPackText(e.target.value)}
-                  className={INPUT}
-                />
-              </div>
               {!wishlist && (
                 <div className="col-span-2">
                   <label htmlFor="tobacco-opened" className={LABEL}>

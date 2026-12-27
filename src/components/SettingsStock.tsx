@@ -1,5 +1,6 @@
 import { Check, Coins, Plus, Soup, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { useFeatures } from '../store/useFeatures';
 import { useShishaStore } from '../store/useShishaStore';
 import { BOWL_TYPES } from '../lib/bowls';
 import type { Bowl, BowlType } from '../types/shisha';
@@ -63,9 +64,17 @@ function BowlRow({
 }
 
 export function SettingsBowls() {
+  const on = useFeatures();
   const { data, updateSettings } = useShishaStore();
   const bowls = data.settings.bowls ?? [];
   const hidden = data.settings.hiddenBowlTypes ?? [];
+
+  const places = [
+    on.mixes && 'mixes',
+    on.sessions && 'sessions',
+    on.prepare && 'the preparation routine',
+  ].filter(Boolean);
+  if (places.length === 0) return null;
 
   return (
     <section className="space-y-3 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5">
@@ -74,7 +83,7 @@ export function SettingsBowls() {
         <h2 className="text-base font-semibold text-zinc-100">My Bowls</h2>
       </div>
       <p className="text-xs text-zinc-400">
-        Pick them in mixes and sessions. The size sets the grams, the type sets the drawing.
+        Pick them in {places.join(', ').replace(/, ([^,]*)$/, ' and $1')}. The size sets the grams, the type sets the drawing.
       </p>
       {bowls.length > 0 && (
         <ul className="space-y-2">

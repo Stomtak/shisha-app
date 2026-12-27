@@ -3,31 +3,32 @@ import {
   Cloud,
   Copy,
   Download,
-  FolderSync,
   RefreshCw,
+  Share2,
   Upload,
 } from 'lucide-react';
 import { useState } from 'react';
+import { useFeatures } from '../store/useFeatures';
 import { buildExportBundle, parseImportPayload } from '../lib/storage';
-import {
-  getBoundLocalFileName,
-  isLocalFileSyncSupported,
-  pickLocalSyncFile,
-} from '../lib/sync/localfile';
+import { DIARY_FILES, canShareJson, downloadJson, shareJson } from '../lib/shareFile';
+import { isLocalFileSyncSupported } from '../lib/sync/localfile';
 import { useShishaStore } from '../store/useShishaStore';
 import type { ExportBundle, ImportStrategy, SyncProviderType } from '../types/shisha';
 import { builtInClientId, cleanClientId } from '../lib/sync/gdrive';
 import { GoogleDriveHelp } from './GoogleDriveHelp';
+import { LocalFileSync } from './LocalFileSync';
 
 export function SyncExportView() {
   const { data, syncStatus, updateSettings, importBundle, syncNow } = useShishaStore();
 
   // Export state
   const [includeTobaccos, setIncludeTobaccos] = useState(true);
+  const mixesOn = useFeatures().mixes;
   const [includeMixes, setIncludeMixes] = useState(true);
   const [includeStash, setIncludeStash] = useState(false);
   const [exportAuthor, setExportAuthor] = useState(data.settings.authorName || '');
   const [copied, setCopied] = useState(false);
+  const [shareError, setShareError] = useState<string | null>(null);
 
   // Import state
   const [importText, setImportText] = useState('');
@@ -37,15 +38,11 @@ export function SyncExportView() {
   const [importMessage, setImportMessage] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
 
-  // Local file bind state
-  const [boundFile, setBoundFile] = useState<string | null>(getBoundLocalFileName());
-  const [localFileError, setLocalFileError] = useState<string | null>(null);
-
   const makeBundleJson = () =>
     JSON.stringify(
       buildExportBundle(data, {
         includeTobaccos,
-        includeMixes,
+        includeMixes: includeMixes && mixesOn,
         includeStash,
         author: exportAuthor || data.settings.authorName || 'Friend',
       }),
@@ -53,15 +50,17 @@ export function SyncExportView() {
       2,
     );
 
-  const handleDownloadExport = () => {
-    const json = makeBundleJson();
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `shisha-diary-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const exportName = () => `shisha-diary-${new Date().toISOString().slice(0, 10)}`;
+
+  const handleDownloadExport = () => downloadJson(makeBundleJson(), exportName());
+
+  const handleShareExport = async () => {
+    setShareError(null);
+    try {
+      await shareJson(makeBundleJson(), exportName());
+    } catch {
+      setShareError('This phone did not allow sharing the file. Use Download JSON instead.');
+    }
   };
 
   const handleCopyExport = async () => {
@@ -90,6 +89,7 @@ export function SyncExportView() {
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = ''; // so the same file can be chosen again
     if (!file) return;
     const text = await file.text();
     handleParseText(text);
@@ -107,6 +107,7 @@ export function SyncExportView() {
 
   const provider = data.settings.syncProvider;
 
+  const fileByHand = provider === 'localfile' && !isLocalFileSyncSupported();
   const builtIn = builtInClientId();
   const typedClientId = data.settings.gdrive?.clientId.trim() ?? '';
   const ownClient = typedClientId !== '' && cleanClientId(typedClientId) !== builtIn;
@@ -198,15 +199,17 @@ export function SyncExportView() {
               />
               Include Tobaccos ({data.tobaccos.filter((t) => !t.deleted).length})
             </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={includeMixes}
-                onChange={(e) => setIncludeMixes(e.target.checked)}
-                className="accent-rose-500"
-              />
-              Include Mixes ({data.mixes.filter((m) => !m.deleted).length})
-            </label>
+            {mixesOn && (
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={includeMixes}
+                  onChange={(e) => setIncludeMixes(e.target.checked)}
+                  className="accent-rose-500"
+                />
+                Include Mixes ({data.mixes.filter((m) => !m.deleted).length})
+              </label>
+            )}
             <label className="flex items-center gap-2">
               <input
                 type="checkbox"
@@ -234,7 +237,17 @@ export function SyncExportView() {
               {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
               {copied ? 'Copied!' : 'Copy JSON'}
             </button>
+            {canShareJson() && (
+              <button
+                type="button"
+                onClick={() => void handleShareExport()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+              >
+                <Share2 className="h-4 w-4" /> Send to an app
+              </button>
+            )}
           </div>
+          {shareError && <p className="text-xs text-rose-300">{shareError}</p>}
         </section>
 
         {/* Import Card */}
@@ -246,10 +259,11 @@ export function SyncExportView() {
 
           <div className="flex items-center gap-2">
             <label className="cursor-pointer rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800">
-              Choose JSON File
+              Choose File
               <input
                 type="file"
-                accept=".json,application/json"
+                accept={DIARY_FILES}
+                aria-label="Friend's diary file"
                 onChange={handleFileUpload}
                 className="hidden"
               />
@@ -338,7 +352,7 @@ export function SyncExportView() {
 
           <button
             type="button"
-            disabled={provider === 'none' || syncStatus.state === 'syncing'}
+            disabled={provider === 'none' || fileByHand || syncStatus.state === 'syncing'}
             onClick={() => void syncNow(true)}
             className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-40"
           >
@@ -373,7 +387,7 @@ export function SyncExportView() {
           ))}
         </div>
 
-        {provider !== 'none' && (
+        {provider !== 'none' && !fileByHand && (
           <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-300">
             <input
               type="checkbox"
@@ -483,77 +497,9 @@ export function SyncExportView() {
           </div>
         )}
 
-        {provider === 'localfile' && (
-          <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950 p-4">
-            <p className="text-xs text-zinc-400">
-              Bind a local JSON file (e.g. inside your Nextcloud, Syncthing, Dropbox, or iCloud
-              Drive folder — or directly for the local MCP server).
-            </p>
-            {!isLocalFileSyncSupported() ? (
-              <div className="space-y-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300">
-                <div>
-                  File System Access API is not enabled in this browser (requires Chromium-based
-                  browser).
-                </div>
-                <div className="text-amber-200/90">
-                  <strong>Brave users:</strong> Brave disables this API by default. Open{' '}
-                  <code className="rounded bg-zinc-900 px-1 py-0.5 text-amber-200">
-                    brave://flags/#file-system-access-api
-                  </code>
-                  , set it to <strong>Enabled</strong>, and relaunch Brave.
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      setLocalFileError(null);
-                      try {
-                        const name = await pickLocalSyncFile('create');
-                        setBoundFile(name);
-                      } catch (err) {
-                        setLocalFileError(err instanceof Error ? err.message : 'Failed to bind file');
-                      }
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-100 hover:bg-zinc-700"
-                  >
-                    <FolderSync className="h-4 w-4 text-sky-400" /> Create / Bind New Sync File
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      setLocalFileError(null);
-                      try {
-                        const name = await pickLocalSyncFile('open');
-                        setBoundFile(name);
-                      } catch (err) {
-                        setLocalFileError(err instanceof Error ? err.message : 'Failed to open file');
-                      }
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
-                  >
-                    Open Existing Sync File
-                  </button>
-                  {boundFile && (
-                    <span className="text-xs text-emerald-400">Bound: {boundFile}</span>
-                  )}
-                </div>
-                {localFileError && (
-                  <div className="text-xs text-rose-300">{localFileError}</div>
-                )}
-                <p className="text-[11px] text-zinc-500">
-                  Brave users: if the file picker does not work, enable{' '}
-                  <code className="text-zinc-300">brave://flags/#file-system-access-api</code> and
-                  relaunch Brave.
-                </p>
-              </div>
-            )}
-          </div>
-        )}
+        {provider === 'localfile' && <LocalFileSync />}
 
-        {syncStatus.error && (
+        {syncStatus.error && !fileByHand && (
           <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300">
             {syncStatus.error}
           </div>
@@ -562,6 +508,14 @@ export function SyncExportView() {
           <div className="text-xs text-emerald-400">
             Last synced: {new Date(syncStatus.lastSyncedAt).toLocaleString()}
           </div>
+        )}
+        {syncStatus.state === 'syncing' && syncStatus.photoProgress && (
+          <div className="text-xs text-zinc-300">
+            Photos: {syncStatus.photoProgress.done} of {syncStatus.photoProgress.total}
+          </div>
+        )}
+        {syncStatus.photoNote && syncStatus.state === 'ok' && (
+          <div className="text-xs text-amber-300">{syncStatus.photoNote}</div>
         )}
       </section>
     </div>

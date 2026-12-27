@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useFeatures } from '../store/useFeatures';
 import { useShishaStore } from '../store/useShishaStore';
 import type { BowlSetupValue, Mix, SessionItem } from '../types/shisha';
 import { BowlDrawing } from './BowlDrawing';
@@ -38,6 +39,7 @@ export function SmokeSelect({
   keep?: string;
 }) {
   const { data } = useShishaStore();
+  const mixesOn = useFeatures().mixes;
   return (
     <label className="block">
       <span className="mb-1 block text-xs font-medium text-zinc-400">What are you smoking? *</span>
@@ -47,16 +49,18 @@ export function SmokeSelect({
         onChange={(e) => onChange(e.target.value)}
         className="w-full min-w-0 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-rose-500 focus:outline-none"
       >
-        {keep ? <option value="keep">{keep}</option> : <option value="">Pick a mix or tobacco</option>}
-        <optgroup label="Mixes">
-          {data.mixes
-            .filter((m) => !m.deleted)
-            .map((m) => (
-              <option key={m.id} value={`mix:${m.id}`}>
-                {m.name}
-              </option>
-            ))}
-        </optgroup>
+        {keep ? <option value="keep">{keep}</option> : <option value="">{mixesOn ? 'Pick a mix or tobacco' : 'Pick a tobacco'}</option>}
+        {mixesOn && (
+          <optgroup label="Mixes">
+            {data.mixes
+              .filter((m) => !m.deleted)
+              .map((m) => (
+                <option key={m.id} value={`mix:${m.id}`}>
+                  {m.name}
+                </option>
+              ))}
+          </optgroup>
+        )}
         <optgroup label="Tobaccos">
           {data.tobaccos
             .filter((t) => !t.deleted && !t.wishlist)

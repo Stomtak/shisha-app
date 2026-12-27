@@ -1,7 +1,7 @@
 import type { AppSettings } from '../types/shisha';
 
 /** Belong to one device. Changing them must not make the rest of its settings look newer. */
-const DEVICE_KEYS = ['webdav', 'gdrive', 'syncProvider', 'autoSyncEnabled'];
+const DEVICE_KEYS = ['webdav', 'gdrive', 'syncProvider', 'autoSyncEnabled', 'hiddenHere'];
 const BOOKKEEPING = ['updatedAt', 'changedAt', 'baseAt'];
 const isShared = (key: string) => !DEVICE_KEYS.includes(key) && !BOOKKEEPING.includes(key);
 

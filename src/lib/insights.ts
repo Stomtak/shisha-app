@@ -1,5 +1,6 @@
 import type { Mix, ShishaData, StashMode, SubRatings, Tobacco } from '../types/shisha';
 import { flavorKey } from './aliases';
+import { featuresOf } from './features';
 import {
   checkMixAvailability,
   findMatchingTobacco,
@@ -35,7 +36,7 @@ export interface Suggestion {
 
 const UNRATED_WEIGHT_RATING = 6;
 /** Marks tobaccos meant only for mixing. Says how it is used, not how it tastes. */
-const MIXER_TAG = 'mixer';
+export const MIXER_TAG = 'mixer';
 
 /**
  * Everything that can be smoked from the stash right now, better rated picks weighing more.
@@ -45,7 +46,7 @@ export function smokeSuggestions(data: ShishaData): Suggestion[] {
   const mode = data.settings.stashMode;
   const weigh = (rating: number) => (rating > 0 ? rating : UNRATED_WEIGHT_RATING) ** 2;
   return [
-    ...data.mixes
+    ...(featuresOf(data.settings).mixes ? data.mixes : [])
       .filter((m) => !m.deleted && checkMixAvailability(m, data.tobaccos, mode).makeable)
       .map((mix): Suggestion => ({ kind: 'mix', mix, weight: weigh(mix.rating) })),
     ...data.tobaccos
@@ -173,7 +174,7 @@ export interface TasteProfile {
   unrated: Tobacco[];
 }
 
-function rankGroups(pairs: Array<[string, number]>, overall: number, limit: number): RatedGroup[] {
+export function rankGroups(pairs: Array<[string, number]>, overall: number, limit: number): RatedGroup[] {
   const groups = new Map<string, { name: string; sum: number; count: number }>();
   for (const [name, rating] of pairs) {
     const key = name.trim().toLowerCase();

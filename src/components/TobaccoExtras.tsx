@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Check, ScanBarcode } from 'lucide-react';
 import { findByBarcode, withBarcode } from '../lib/barcode';
-import { savePhoto, shrinkPhoto } from '../lib/blobStore';
+import { shrinkPhoto } from '../lib/blobStore';
 import { useShishaStore } from '../store/useShishaStore';
 import type { Tobacco } from '../types/shisha';
 import { BarcodeCamera } from './BarcodeCamera';
@@ -20,7 +20,7 @@ export function TobaccoExtras({
   /** Photo the pack was just recognized from */
   scannedPhoto?: Blob;
 }) {
-  const { data, patchTobacco } = useShishaStore();
+  const { data, patchTobacco, setTobaccoPhoto } = useShishaStore();
   const photo = useTobaccoPhoto(tobacco.id);
   const [scanning, setScanning] = useState(false);
   const [usedScan, setUsedScan] = useState(false);
@@ -29,8 +29,8 @@ export function TobaccoExtras({
 
   const keepPhoto = async (file: Blob) => {
     try {
-      await savePhoto(tobacco.id, await shrinkPhoto(file));
-      setMessage({ text: 'Photo saved on this device.' });
+      await setTobaccoPhoto(tobacco.id, await shrinkPhoto(file));
+      setMessage({ text: 'Photo saved.' });
       if (file === scannedPhoto) setUsedScan(true);
     } catch {
       setMessage({ text: 'This photo could not be saved.', bad: true });

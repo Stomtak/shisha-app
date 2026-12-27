@@ -1,4 +1,6 @@
 import { useId, useState } from 'react';
+import { useFeatures } from '../store/useFeatures';
+import { MAX_SESSION_MINUTES } from '../lib/runningSession';
 import { itemsOfPick, rescaleItems, sessionGrams, tookFromStash } from '../lib/sessions';
 import { offerUndo } from '../lib/undo';
 import { useShishaStore } from '../store/useShishaStore';
@@ -24,6 +26,7 @@ export function SessionModal({
   mix,
   tobacco,
   setup,
+  startNow = false,
   onSaved,
   onClose,
 }: {
@@ -35,6 +38,8 @@ export function SessionModal({
   tobacco?: Tobacco;
   /** Bowl and packing already chosen, e.g. in a routine */
   setup?: BowlSetupValue;
+  /** Suggests to count the time from now on, e.g. at the end of a routine */
+  startNow?: boolean;
   onSaved?: () => void;
   onClose: () => void;
 }) {
@@ -47,7 +52,8 @@ export function SessionModal({
 
   const mixes = data.mixes.filter((m) => !m.deleted);
   const tobaccos = data.tobaccos.filter((t) => !t.deleted && !t.wishlist);
-  const presets = data.timerPresets.filter((p) => !p.deleted);
+  const timersOn = useFeatures().timers;
+  const presets = timersOn ? data.timerPresets.filter((p) => !p.deleted) : [];
 
   /** 'mix:<id>', 'tobacco:<id>', or 'keep' for what the given session already holds */
   const [choice, setChoice] = useState(
@@ -67,6 +73,12 @@ export function SessionModal({
   const [smokedAt, setSmokedAt] = useState(() =>
     toLocalInput(session?.smokedAt ?? new Date().toISOString()),
   );
+  const [firstSmokedAt] = useState(smokedAt);
+  const [counting, setCounting] = useState(startNow);
+  const [minutes, setMinutes] = useState(String(session?.minutes ?? ''));
+  const [coalSets, setCoalSets] = useState(String(session?.coalSets ?? ''));
+  /** The end is still to come, so there is nothing to rate or to measure yet */
+  const goingOn = session ? session.running === true : counting;
   const [rating, setRating] = useState(session?.rating ?? 0);
   const [coals, setCoals] = useState(from?.coals ?? mix?.coals ?? '');
   const [company, setCompany] = useState(session?.company ?? '');
@@ -112,7 +124,11 @@ export function SessionModal({
     const savedId = upsertSession(
       {
         id: session?.id,
-        smokedAt: new Date(smokedAt).toISOString(),
+        // The field has no seconds, so an untouched one means exactly now or what it was
+        smokedAt:
+          smokedAt === firstSmokedAt
+            ? (session?.smokedAt ?? new Date().toISOString())
+            : new Date(smokedAt).toISOString(),
         title,
         mixId: keeps ? from.mixId : chosenMix?.id,
         items,
@@ -121,18 +137,23 @@ export function SessionModal({
         packing: items.length > 1 ? bowlSetup.packing : undefined,
         coals: coals.trim() || undefined,
         company: company.trim() || undefined,
-        rating,
+        rating: goingOn ? (session?.rating ?? 0) : rating,
+        running: goingOn || undefined,
+        minutes: goingOn ? undefined : Number(minutes) || undefined,
+        coalSets: goingOn ? (session?.coalSets ?? 1) : Number(coalSets) || undefined,
         notes: notes.trim(),
       },
       deduct,
     );
     if (!session) {
-      if (timerId !== settings.sessionTimerId || size !== settings.lastBowlGrams) {
-        updateSettings({ sessionTimerId: timerId, lastBowlGrams: size });
+      const sessionTimerId = timersOn ? timerId : settings.sessionTimerId;
+      if (sessionTimerId !== settings.sessionTimerId || size !== settings.lastBowlGrams) {
+        updateSettings({ sessionTimerId, lastBowlGrams: size });
       }
       const preset = presets.find((p) => p.id === timerId);
       const run = preset && startFromPreset(preset);
-      offerUndo(preset ? 'Session logged, timer started' : 'Session logged', () => {
+      const done = counting ? 'Session started' : 'Session logged';
+      offerUndo(preset ? `${done}, timer started` : done, () => {
         deleteSession(savedId);
         if (run) stopRun(run);
       });
@@ -159,7 +180,13 @@ export function SessionModal({
             form={formId}
             className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-medium text-white hover:bg-rose-500"
           >
-            {session ? 'Save session' : timerId ? 'Log and start timer' : 'Log session'}
+            {session
+              ? 'Save session'
+              : counting
+                ? 'Start session'
+                : timerId
+                  ? 'Log and start timer'
+                  : 'Log session'}
           </button>
         </div>
       }
@@ -219,7 +246,26 @@ export function SessionModal({
           </label>
         )}
 
-        <RatingSlider label="Rating (you can add it later)" value={rating} onChange={setRating} />
+        {!session && (
+          <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
+            <input
+              type="checkbox"
+              checked={counting}
+              onChange={(e) => setCounting(e.target.checked)}
+              className="h-4 w-4 shrink-0 accent-rose-500"
+            />
+            <span className="text-sm text-zinc-200">
+              I&apos;m smoking it now
+              <span className="block text-xs text-zinc-400">
+                Counts how long it takes and asks for the rating when you end it.
+              </span>
+            </span>
+          </label>
+        )}
+
+        {!goingOn && (
+          <RatingSlider label="Rating (you can add it later)" value={rating} onChange={setRating} />
+        )}
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1.5fr_1fr_1fr]">
           <label className="block min-w-0">
@@ -251,6 +297,37 @@ export function SessionModal({
             />
           </label>
         </div>
+
+        {!goingOn && (
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block min-w-0">
+              <span className={LABEL}>Length in minutes</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={MAX_SESSION_MINUTES}
+                value={minutes}
+                onChange={(e) => setMinutes(e.target.value)}
+                placeholder="75"
+                className={FIELD}
+              />
+            </label>
+            <label className="block min-w-0">
+              <span className={LABEL}>Sets of coals</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={50}
+                value={coalSets}
+                onChange={(e) => setCoalSets(e.target.value)}
+                placeholder="2"
+                className={FIELD}
+              />
+            </label>
+          </div>
+        )}
 
         <label className="block">
           <span className={LABEL}>Notes</span>

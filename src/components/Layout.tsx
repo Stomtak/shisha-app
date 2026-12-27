@@ -13,15 +13,14 @@ import {
 } from 'lucide-react';
 import { doneLabel, formatSeconds, useTimers } from '../store/useTimerStore';
 
+import type { NavTab } from '../lib/features';
 import { AppFooter } from './AppFooter';
-
-export type NavTab = 'all' | 'tobaccos' | 'mixes' | 'ratings' | 'sessions' | 'timers' | 'sync' | 'settings';
 
 const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'all', label: 'All', icon: LayoutGrid },
   { id: 'tobaccos', label: 'Tobaccos', icon: Leaf },
   { id: 'mixes', label: 'Mixes', icon: FlaskConical },
-  { id: 'ratings', label: 'Taste', icon: BarChart3 },
+  { id: 'stats', label: 'Stats', icon: BarChart3 },
   { id: 'sessions', label: 'Sessions', icon: Flame },
   { id: 'timers', label: 'Timers', icon: Timer },
   { id: 'sync', label: 'Sync & Share', icon: Cloud },
@@ -29,14 +28,17 @@ const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: React.ComponentType<{ 
 ];
 
 export function Layout({
+  tabs,
   activeTab,
   onTabChange,
   children,
 }: {
+  tabs: NavTab[];
   activeTab: NavTab;
   onTabChange: (tab: NavTab) => void;
   children: React.ReactNode;
 }) {
+  const items = NAV_ITEMS.filter((item) => tabs.includes(item.id));
   const { timers, ringingTimers, acknowledgeTimer, dismissTimer } = useTimers();
   const nextTimer = [...timers].sort((a, b) => a.remainingSeconds - b.remainingSeconds).at(0);
   const runningCount = timers.filter((t) => t.status === 'running').length;
@@ -54,7 +56,7 @@ export function Layout({
         </div>
 
         <nav className="space-y-1">
-          {NAV_ITEMS.map((item) => {
+          {items.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
             return (
@@ -155,7 +157,7 @@ export function Layout({
 
       {/* Mobile Bottom Nav */}
       <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-zinc-800 bg-zinc-950/95 px-1 py-1.5 backdrop-blur md:hidden">
-        {NAV_ITEMS.map((item) => {
+        {items.map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;
           return (

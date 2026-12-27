@@ -5,7 +5,7 @@ export const ROUTINE_ACTIONS: Array<{ id: RoutineAction; label: string }> = [
   { id: 'timer', label: 'Start a timer' },
   { id: 'gamba', label: 'What should I smoke?' },
   { id: 'pack', label: 'Pack the bowl' },
-  { id: 'session', label: 'Log the session' },
+  { id: 'session', label: 'Start the session' },
 ];
 
 /** Where the user is in a routine. Kept on this device, so a phone that unloads the page can go on. */

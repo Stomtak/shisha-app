@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { withFeature } from '../lib/features';
+import { useFeatures } from '../store/useFeatures';
 import { decodeTimerLink } from '../lib/timerChain';
 import { useShishaStore } from '../store/useShishaStore';
 import type { TimerPreset } from '../types/shisha';
@@ -24,7 +26,8 @@ function clearHash() {
 
 /** Opens by itself when the address holds a shared timer. */
 export function SharedTimerModal() {
-  const { upsertTimerPreset } = useShishaStore();
+  const { data, upsertTimerPreset, updateSettings } = useShishaStore();
+  const timersOn = useFeatures().timers;
   const [shared, setShared] = useState<Shared | null>(readHash);
 
   useEffect(() => {
@@ -86,6 +89,8 @@ export function SharedTimerModal() {
             type="button"
             onClick={() => {
               upsertTimerPreset(preset);
+              // Saving one is asking for timers, otherwise it would be nowhere to be found
+              if (!timersOn) updateSettings(withFeature(data.settings, 'timers', 'on'));
               clearHash();
               setShared({ state: 'saved', name: preset.name });
             }}

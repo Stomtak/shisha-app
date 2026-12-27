@@ -2,12 +2,14 @@ import { Dices, FlaskConical, Leaf, Plus, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { otherNames } from '../lib/aliases';
 import { checkMixAvailability, isTobaccoInStash } from '../lib/stash';
+import { useFeatures } from '../store/useFeatures';
 import { matchesWords, searchWords } from '../lib/textMatch';
 import { useShishaStore } from '../store/useShishaStore';
 import type { Mix, Tobacco } from '../types/shisha';
 import { MixCard } from './MixesView';
 import { MixModal } from './MixModal';
 import { PrepareHookah } from './PrepareHookah';
+import { RunningSessions } from './RunningSessions';
 import { RunningTimers } from './RunningTimers';
 import { SuggestModal } from './SuggestModal';
 import { TobaccoCard } from './TobaccosView';
@@ -36,6 +38,7 @@ export function CatalogView() {
   const [suggesting, setSuggesting] = useState(false);
 
   const mode = data.settings.stashMode;
+  const on = useFeatures();
 
   const entries = useMemo<UnifiedEntry[]>(() => {
     const words = searchWords(search);
@@ -75,7 +78,8 @@ export function CatalogView() {
 
   return (
     <div className="space-y-4">
-      <PrepareHookah />
+      {on.prepare && <PrepareHookah />}
+      {on.sessions && <RunningSessions />}
       <RunningTimers />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>

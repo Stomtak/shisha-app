@@ -1,4 +1,7 @@
+import { MAX_SESSION_MINUTES } from './runningSession';
 import type {
+  Feature,
+  PhotoMark,
   AppSettings,
   ExportBundle,
   ImportStrategy,
@@ -161,6 +164,19 @@ function withoutBrokenLists<T extends object>(record: T, keys: Array<keyof T>): 
   return fixed;
 }
 
+/** The id becomes part of a file name, so nothing else gets through. */
+const photoMark = (v: unknown): PhotoMark | undefined =>
+  isRecord(v) && typeof v.id === 'string' && /^[\w-]{0,64}$/.test(v.id) && typeof v.at === 'string'
+    ? { id: v.id, at: v.at }
+    : undefined;
+
+/** The later change of the photo counts, no matter which device edited the rest last. */
+function newerPhoto(a?: PhotoMark, b?: PhotoMark): PhotoMark | undefined {
+  if (!a || !b) return a ?? b;
+  if (a.at !== b.at) return a.at > b.at ? a : b;
+  return a.id >= b.id ? a : b;
+}
+
 function repairTobacco(t: Tobacco): Tobacco {
   const fixed: Tobacco = {
     ...withoutBrokenLists(t, ['ratingHistory', 'friendRatings', 'barcodes']),
@@ -172,6 +188,7 @@ function repairTobacco(t: Tobacco): Tobacco {
     grams: numberIn(t.grams, 0, Number.MAX_SAFE_INTEGER) ?? 0,
     inStash: Boolean(t.inStash),
     ...(t.gramsParts ? { gramsParts: cleanParts(t.gramsParts) } : {}),
+    ...(t.photo ? { photo: photoMark(t.photo) } : {}),
   };
   // Older versions and the AI tools can stock or rate a wish without knowing it is one
   if (fixed.wishlist && (fixed.inStash || fixed.grams > 0 || fixed.rating > 0)) {
@@ -231,6 +248,9 @@ const repairSession = (s: SmokeSession): SmokeSession => ({
     deductedGrams: Math.max(0, Number(i.deductedGrams) || 0),
   })),
   rating: Math.min(10, Math.max(0, Number(s.rating) || 0)),
+  running: s.running === true ? true : undefined,
+  minutes: numberIn(s.minutes, 1, MAX_SESSION_MINUTES),
+  coalSets: numberIn(s.coalSets, 1, 50),
   notes: textOr(s.notes),
   createdAt: textOr(s.createdAt, UNKNOWN_DATE),
   updatedAt: textOr(s.updatedAt, UNKNOWN_DATE),
@@ -261,6 +281,8 @@ export function normalizeData(raw: Partial<ShishaData>): ShishaData {
     settings: {
       ...defaultSettings,
       ...knownSettings(input.settings),
+      hiddenFeatures: textsIn(input.settings?.hiddenFeatures) as Feature[],
+      hiddenHere: textsIn(input.settings?.hiddenHere) as Feature[],
       webdav: {
         ...defaultSettings.webdav!,
         ...(input.settings?.webdav ?? {}),
@@ -279,6 +301,8 @@ export function normalizeData(raw: Partial<ShishaData>): ShishaData {
  */
 function keepTobaccoHistory(winner: Tobacco, other: Tobacco): Tobacco {
   const next = { ...winner };
+  const photo = newerPhoto(winner.photo, other.photo);
+  if (photo) next.photo = photo;
   if (other.ratingHistory) {
     next.ratingHistory = mergeRatingHistory(other.ratingHistory, winner.ratingHistory ?? []);
   }
@@ -358,6 +382,7 @@ export function mergeShishaData(local: ShishaData, remote: ShishaData): ShishaDa
       // Never clobber local sync provider credentials from a remote file
       syncProvider: local.settings.syncProvider,
       autoSyncEnabled: local.settings.autoSyncEnabled,
+      hiddenHere: local.settings.hiddenHere,
       webdav: local.settings.webdav,
       gdrive: local.settings.gdrive,
     },
@@ -377,6 +402,7 @@ function withoutPrivateFields(t: Tobacco): Tobacco {
     duelScore: _duelScore,
     duelCount: _duelCount,
     gramsParts: _gramsParts,
+    photo: _photo,
     ...shared
   } = t;
   return shared;

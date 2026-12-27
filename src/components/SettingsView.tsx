@@ -1,9 +1,11 @@
 import { Bot, Check, Copy, RotateCcw, Sliders } from 'lucide-react';
 import { useState } from 'react';
+import { useFeatures } from '../store/useFeatures';
 import { useShishaStore } from '../store/useShishaStore';
 import type { StashMode } from '../types/shisha';
 import { AppFooter } from './AppFooter';
 import { SettingsAlarm } from './SettingsAlarm';
+import { SettingsFeatures } from './SettingsFeatures';
 import { SettingsNumberField } from './SettingsNumberField';
 import { SettingsLeaf } from './SettingsPreferences';
 import { SettingsRatingScale } from './SettingsRatingScale';
@@ -23,6 +25,7 @@ const MCP_SNIPPET = `{
 
 export function SettingsView() {
   const { data, updateSettings, resetData } = useShishaStore();
+  const on = useFeatures();
   const [copiedMcp, setCopiedMcp] = useState(false);
 
   const settings = data.settings;
@@ -36,9 +39,11 @@ export function SettingsView() {
       <div>
         <h1 className="text-xl font-bold text-zinc-100">Settings</h1>
         <p className="text-xs text-zinc-400">
-          Stash, ratings, bowls, alarm, profile and access for AI agents
+          What you use, your stash and ratings, profile and access for AI agents
         </p>
       </div>
+
+      <SettingsFeatures />
 
       {/* Stash Tracking Mode */}
       <section className="space-y-3 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5">
@@ -103,7 +108,7 @@ export function SettingsView() {
       <SettingsBowls />
       <SettingsPrices />
       <SettingsRatingScale />
-      <SettingsAlarm />
+      {on.timers && <SettingsAlarm />}
 
       {/* Profile */}
       <section className="space-y-3 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5">

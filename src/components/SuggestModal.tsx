@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Volume2, VolumeX, X } from 'lucide-react';
+import { useFeatures } from '../store/useFeatures';
 import { pickWeighted, smokeSuggestions, type Suggestion } from '../lib/insights';
 import { playTick, playWin } from '../lib/spinSounds';
 import { useShishaStore } from '../store/useShishaStore';
@@ -151,6 +152,7 @@ export function SuggestModal({
   onClose: () => void;
 }) {
   const { data } = useShishaStore();
+  const on = useFeatures();
   const all = useMemo(() => smokeSuggestions(data), [data]);
   const [kind, setKind] = useState<Kind>('any');
   const [phase, setPhase] = useState<Phase>('idle');
@@ -284,7 +286,9 @@ export function SuggestModal({
           </button>
         </div>
 
-        <div className="flex rounded-xl border border-amber-400/25 bg-black/50 p-0.5 text-xs">
+        <div
+          className={`${on.mixes ? 'flex' : 'hidden'} rounded-xl border border-amber-400/25 bg-black/50 p-0.5 text-xs`}
+        >
           {KINDS.map((k) => (
             <button
               key={k.id}
@@ -392,7 +396,7 @@ export function SuggestModal({
           {won && (
             <button
               type="button"
-              onClick={() => (onPick ? onPick(won.pick) : setLogging(true))}
+              onClick={() => (onPick ? onPick(won.pick) : on.sessions ? setLogging(true) : onClose())}
               className="flex-1 rounded-2xl border-2 border-amber-400/50 px-3 py-3 text-sm font-bold text-amber-100 hover:bg-white/10"
             >
               Smoke this

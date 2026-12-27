@@ -1,7 +1,9 @@
 import type { AppSettings, ShishaData } from '../../types/shisha';
+import { photoEdits } from '../blobStore';
 import { mergeShishaData } from '../storage';
 import { builtInClientId, GoogleDriveSyncProvider } from './gdrive';
 import { LocalFileSyncProvider } from './localfile';
+import { photoNote, photosInFile, readPhotos, syncPhotos } from './photos';
 import type { CloudSyncProvider, SyncResult } from './types';
 import { WebDavSyncProvider } from './webdav';
 
@@ -22,41 +24,70 @@ export function createSyncProvider(
       );
     }
     case 'localfile':
-      return new LocalFileSyncProvider();
+      return new LocalFileSyncProvider(interactive);
     default:
       return null;
   }
 }
 
+/** The diary as it goes into a sync file: without this device's sign-in details and own choices. */
+export function forRemote(data: ShishaData): ShishaData {
+  const { hiddenHere: _hiddenHere, ...settings } = data.settings;
+  return {
+    ...data,
+    exportedAt: new Date().toISOString(),
+    exportedBy: data.settings.authorName || undefined,
+    settings: { ...settings, webdav: undefined, gdrive: undefined } as ShishaData['settings'],
+  };
+}
+
+/** The diary for a sync file that also has to hold the photos. */
+export async function forFile(
+  data: ShishaData,
+  photos: Record<string, string> = {},
+  edits = new Map(photoEdits),
+): Promise<ShishaData> {
+  await syncPhotos(data.tobaccos, photosInFile(photos), { edits, clean: true });
+  const file = forRemote(data);
+  return Object.keys(photos).length > 0 ? { ...file, photos } : file;
+}
+
 export async function runCloudSync(
   localData: ShishaData,
   interactive = true,
+  hooks: {
+    /** The diary is through, photos may take longer */
+    onMerged?: (merged: ShishaData) => void;
+    onPhotos?: (done: number, total: number) => void;
+  } = {},
 ): Promise<SyncResult> {
   const provider = createSyncProvider(localData.settings, interactive);
   if (!provider) {
     throw new Error('No cloud sync provider configured.');
   }
+  const edits = new Map(photoEdits);
 
   const remote = await provider.pull();
   const merged = remote ? mergeShishaData(localData, remote) : localData;
+  const result = () => ({ merged, syncedAt: new Date().toISOString(), provider: provider.id });
 
-  // Strip local credentials before pushing to remote storage
-  const sanitizedForRemote: ShishaData = {
-    ...merged,
-    exportedAt: new Date().toISOString(),
-    exportedBy: merged.settings.authorName || undefined,
-    settings: {
-      ...merged.settings,
-      webdav: undefined,
-      gdrive: undefined,
-    },
-  };
+  if (!provider.photos) {
+    await provider.push(await forFile(merged, readPhotos(remote), edits));
+    hooks.onMerged?.(merged);
+    return result();
+  }
 
-  await provider.push(sanitizedForRemote);
-
-  return {
-    merged,
-    syncedAt: new Date().toISOString(),
-    provider: provider.id,
-  };
+  await provider.push(forRemote(merged));
+  hooks.onMerged?.(merged);
+  // Trouble with photos must not look like the diary didn't sync
+  const photos = await syncPhotos(merged.tobaccos, provider.photos, {
+    edits,
+    clean: remote !== null,
+    onProgress: hooks.onPhotos,
+  }).catch((err: unknown) => ({
+    missing: 0,
+    failed: merged.tobaccos.filter((t) => t.photo?.id && !t.deleted).length,
+    error: err instanceof Error ? err.message : undefined,
+  }));
+  return { ...result(), photoNote: photoNote(photos) };
 }

@@ -14,7 +14,8 @@ Offline-first, zero-backend PWA for tracking hookah tobaccos, mix recipes, coal 
 - **Age check and privacy**: asks visitors whether they are 18+ and remembers the answer in one cookie, `shisha_is_adult`. What is stored and who runs the site is in [`PrivacyModal.tsx`](src/components/PrivacyModal.tsx). **If you host your own copy, change `OPERATOR` there.**
 - **Prepare a hookah**: a routine on the home screen leads you step by step, with a checklist, timers and a spin of what to smoke. Every step can be changed.
 - **Sessions**: log a mix or tobacco with your own bowl and packing. Takes the grams out of your stash and can start a timer.
-- **Taste**: your rating spread, best brands, favourite flavors, tobaccos still waiting for a rating, and how closely your ratings match your friends'.
+- **Stats**: your ratings, stash, sessions, mixes and how closely your ratings match your friends'.
+- **Only what you use**: turn off mixes, sessions, timers, stats or the preparation routine, on one device or on all of them. The data stays.
 - **What should I smoke?**: spin a reel of everything in your stash. Higher ratings have better odds.
 - **Grams per ingredient**: enter your bowl size on a mix and see how much of each tobacco to weigh.
 - **Shopping list**: tobaccos that ran out or are running low, plus ingredients your mixes are missing.
@@ -28,7 +29,7 @@ Offline-first, zero-backend PWA for tracking hookah tobaccos, mix recipes, coal 
 
 ## Third-party models
 
-Reading the text on photos of packs uses the PP-OCRv5 mobile models from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) ([Apache License 2.0](src/assets/ocr/LICENSE)). They run in the browser and photos never leave the device.
+Reading the text on photos of packs uses the PP-OCRv5 mobile models from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) ([Apache License 2.0](src/assets/ocr/LICENSE)). They run in the browser. Photos only leave the device for your own sync storage, if you turn sync on.
 
 ## Development
 

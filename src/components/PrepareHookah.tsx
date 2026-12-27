@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronRight, Edit3, ListChecks, Plus, Star, Trash2 } from 'lucide-react';
+import { visibleRoutine } from '../lib/features';
+import { useFeatures } from '../store/useFeatures';
 import {
   currentStep,
   loadProgress,
@@ -19,6 +21,7 @@ const HASH = '#prepare';
 /** The big button on the home screen, the list of routines and the routine itself. */
 export function PrepareHookah() {
   const { data, deleteRoutine, updateSettings, upsertRoutine } = useShishaStore();
+  const on = useFeatures();
   const routines = data.routines.filter((r) => !r.deleted);
   const [progress, setProgressState] = useState<RoutineProgress | null>(loadProgress);
   const [view, setView] = useState<'list' | 'run' | null>(null);
@@ -29,8 +32,14 @@ export function PrepareHookah() {
     saveProgress(next);
   };
 
-  const active = progress ? routines.find((r) => r.id === progress.routineId) : undefined;
+  const saved = progress ? routines.find((r) => r.id === progress.routineId) : undefined;
+  const active = saved && visibleRoutine(saved, on);
   const step = active && progress ? currentStep(active, progress) : undefined;
+
+  const stepCount = (r: Routine) => {
+    const { length } = visibleRoutine(r, on).steps;
+    return `${length} ${length === 1 ? 'step' : 'steps'}`;
+  };
 
   // With a single routine there is nothing to choose between
   const preferred =
@@ -79,7 +88,7 @@ export function PrepareHookah() {
                   : 'Everything is done'
                 : preferred && routines.length > 1
                   ? preferred.name
-                  : 'Step by step, with timers and a pick of what to smoke'}
+                  : `Step by step, with ${on.timers ? 'timers and ' : ''}a pick of what to smoke`}
             </span>
           </span>
           <ChevronRight className="h-5 w-5 shrink-0 text-zinc-400" />
@@ -111,7 +120,7 @@ export function PrepareHookah() {
                 >
                   <span className="block break-words text-sm font-semibold text-zinc-100">{r.name}</span>
                   <span className="block text-xs text-zinc-400">
-                    {r.steps.length} {r.steps.length === 1 ? 'step' : 'steps'}
+                    {stepCount(r)}
                     {r.id === preferred?.id && ' · default'}
                     {r.id === active?.id && ' · in progress'}
                   </span>
@@ -176,7 +185,7 @@ export function PrepareHookah() {
           routine={active}
           progress={progress}
           onProgress={setProgress}
-          onEdit={() => setEditing(active)}
+          onEdit={() => setEditing(saved ?? null)}
           onFinish={() => {
             setProgress(null);
             setView(null);

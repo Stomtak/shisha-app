@@ -1,12 +1,12 @@
 import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from 'react';
 import { CatalogView } from './components/CatalogView';
-import { Layout, type NavTab } from './components/Layout';
+import { Layout } from './components/Layout';
 import { MixesView } from './components/MixesView';
 import { QuickRateModal } from './components/QuickRateModal';
-import { RatingsView } from './components/RatingsView';
 import { SessionModal } from './components/SessionModal';
 import { SessionsView } from './components/SessionsView';
 import { SettingsView } from './components/SettingsView';
+import { StatsView } from './components/StatsView';
 import { SharedTimerModal } from './components/SharedTimerModal';
 import { SyncExportView } from './components/SyncExportView';
 import { TimersView } from './components/TimersView';
@@ -14,6 +14,7 @@ import { TobaccosView } from './components/TobaccosView';
 import { UndoToast } from './components/UndoToast';
 import { UnratedReminder } from './components/UnratedReminder';
 import { alarmEngine } from './lib/alarm';
+import { featuresOf, visibleTabs, type NavTab } from './lib/features';
 import { closeSessionForm, useSessionForm } from './lib/sessionForm';
 import { ShishaContext, useShishaStoreState } from './store/useShishaStore';
 import { TimerProvider } from './store/useTimerStore';
@@ -58,9 +59,11 @@ class AppErrorBoundary extends Component<
 
 export function App() {
   const store = useShishaStoreState();
-  const [tab, setTab] = useState<NavTab>('all');
+  const [chosenTab, setTab] = useState<NavTab>('all');
   const [quickRating, setQuickRating] = useState(false);
   const sessionStart = useSessionForm();
+  const tabs = visibleTabs(featuresOf(store.data.settings));
+  const tab = tabs.includes(chosenTab) ? chosenTab : tabs[0];
 
   // The routine lives on the first tab, which handles the shortcut itself once it is shown
   useEffect(() => {
@@ -83,12 +86,12 @@ export function App() {
     <AppErrorBoundary>
       <ShishaContext.Provider value={store}>
         <TimerProvider>
-          <Layout activeTab={tab} onTabChange={setTab}>
-            {tab !== 'ratings' && <UnratedReminder onRate={() => setQuickRating(true)} />}
+          <Layout tabs={tabs} activeTab={tab} onTabChange={setTab}>
+            {tab !== 'stats' && <UnratedReminder onRate={() => setQuickRating(true)} />}
             {tab === 'all' && <CatalogView />}
-            {tab === 'tobaccos' && <TobaccosView />}
+            {tab === 'tobaccos' && <TobaccosView home={tabs[0] === 'tobaccos'} />}
             {tab === 'mixes' && <MixesView />}
-            {tab === 'ratings' && <RatingsView />}
+            {tab === 'stats' && <StatsView />}
             {tab === 'sessions' && <SessionsView />}
             {tab === 'timers' && <TimersView />}
             {tab === 'sync' && <SyncExportView />}

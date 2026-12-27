@@ -1,9 +1,11 @@
 import { Flame } from 'lucide-react';
+import { useFeatures } from '../store/useFeatures';
 import { openSessionForm } from '../lib/sessionForm';
 import type { Mix, Tobacco } from '../types/shisha';
 
 /** Opens a new session with this mix or tobacco filled in. */
 export function SmokeButton({ mix, tobacco }: { mix?: Mix; tobacco?: Tobacco }) {
+  if (!useFeatures().sessions) return null;
   return (
     <button
       type="button"

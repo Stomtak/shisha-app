@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { ChevronDown, ChevronUp, Plus, Timer, Trash2 } from 'lucide-react';
+import { useFeatures } from '../store/useFeatures';
 import { ROUTINE_ACTIONS } from '../lib/routine';
 import { useShishaStore } from '../store/useShishaStore';
 import type { Routine, RoutineAction, RoutineStep } from '../types/shisha';
@@ -28,6 +29,10 @@ interface TimerDraft {
 export function RoutineEditor({ routine, onClose }: { routine?: Routine; onClose: () => void }) {
   const formId = useId();
   const { data, upsertRoutine, upsertTimerPreset } = useShishaStore();
+  const on = useFeatures();
+  const actions = ROUTINE_ACTIONS.filter(
+    (a) => (on.timers || a.id !== 'timer') && (on.sessions || a.id !== 'session'),
+  );
   const presets = data.timerPresets.filter((p) => !p.deleted);
   const [name, setName] = useState(routine?.name ?? '');
   const [steps, setSteps] = useState<RoutineStep[]>(() =>
@@ -38,13 +43,12 @@ export function RoutineEditor({ routine, onClose }: { routine?: Routine; onClose
 
   const change = (id: string, patch: Partial<RoutineStep>) =>
     setSteps((all) => all.map((s) => (s.id === id ? { ...s, ...patch } : s)));
-  const move = (from: number, by: number) =>
-    setSteps((all) => {
-      const next = [...all];
-      const [step] = next.splice(from, 1);
-      next.splice(from + by, 0, step);
-      return next;
-    });
+  // Steps of a part that is turned off stay in the routine, they are only not shown
+  const shown = steps.filter((s) => on.sessions || s.action !== 'session');
+  const move = (from: number, by: number) => {
+    const [step, other] = [shown[from], shown[from + by]];
+    setSteps((all) => all.map((s) => (s === step ? other : s === other ? step : s)));
+  };
 
   const pickTimer = (step: RoutineStep, value: string) => {
     change(step.id, { timerId: value === NEW_TIMER ? undefined : value });
@@ -127,7 +131,7 @@ export function RoutineEditor({ routine, onClose }: { routine?: Routine; onClose
         </label>
 
         <ol className="space-y-2">
-          {steps.map((step, i) => {
+          {shown.map((step, i) => {
             const label = step.label.trim() || `step ${i + 1}`;
             return (
               <li key={step.id} className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-950/60 p-3">
@@ -149,7 +153,7 @@ export function RoutineEditor({ routine, onClose }: { routine?: Routine; onClose
                   </button>
                   <button
                     type="button"
-                    disabled={i === steps.length - 1}
+                    disabled={i === shown.length - 1}
                     onClick={() => move(i, 1)}
                     aria-label={`Move ${label} down`}
                     className={ICON}
@@ -158,7 +162,7 @@ export function RoutineEditor({ routine, onClose }: { routine?: Routine; onClose
                   </button>
                   <button
                     type="button"
-                    disabled={steps.length === 1}
+                    disabled={shown.length === 1}
                     onClick={() => setSteps((all) => all.filter((s) => s.id !== step.id))}
                     aria-label={`Remove ${label}`}
                     className={ICON}
@@ -169,7 +173,8 @@ export function RoutineEditor({ routine, onClose }: { routine?: Routine; onClose
                 <div className="grid grid-cols-1 gap-2 pl-6 sm:grid-cols-2">
                   <select
                     aria-label={`What ${label} does`}
-                    value={step.action}
+                    // A timer step is only checked off while timers are off, and stays a timer step
+                    value={step.action === 'timer' && !on.timers ? 'check' : step.action}
                     onChange={(e) => {
                       const action = e.target.value as RoutineAction;
                       change(step.id, {
@@ -179,13 +184,13 @@ export function RoutineEditor({ routine, onClose }: { routine?: Routine; onClose
                     }}
                     className={FIELD}
                   >
-                    {ROUTINE_ACTIONS.map((a) => (
+                    {actions.map((a) => (
                       <option key={a.id} value={a.id}>
                         {a.label}
                       </option>
                     ))}
                   </select>
-                  {step.action === 'timer' && (
+                  {on.timers && step.action === 'timer' && (
                     <select
                       required
                       aria-label={`Timer for ${label}`}
@@ -208,7 +213,7 @@ export function RoutineEditor({ routine, onClose }: { routine?: Routine; onClose
                       ))}
                     </select>
                   )}
-                  {step.action === 'timer' && drafts[step.id] && (
+                  {on.timers && step.action === 'timer' && drafts[step.id] && (
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-zinc-300 sm:col-span-2">
                       <label className="flex items-center gap-2">
                         <input
@@ -260,13 +265,15 @@ export function RoutineEditor({ routine, onClose }: { routine?: Routine; onClose
           >
             <Plus className="h-3.5 w-3.5" /> Add a step
           </button>
-          <button
-            type="button"
-            onClick={addTimer}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-zinc-700 px-3 py-2 text-xs font-medium text-zinc-300 hover:border-amber-500 hover:text-amber-200"
-          >
-            <Timer className="h-3.5 w-3.5" /> Add a timer
-          </button>
+          {on.timers && (
+            <button
+              type="button"
+              onClick={addTimer}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-zinc-700 px-3 py-2 text-xs font-medium text-zinc-300 hover:border-amber-500 hover:text-amber-200"
+            >
+              <Timer className="h-3.5 w-3.5" /> Add a timer
+            </button>
+          )}
         </div>
       </form>
     </Modal>

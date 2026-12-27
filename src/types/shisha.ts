@@ -28,6 +28,12 @@ export interface RatingEntry {
   at: string;
 }
 
+/** Which photo belongs to a tobacco. The picture is stored separately; an empty id means it was removed. */
+export interface PhotoMark {
+  id: string;
+  at: string;
+}
+
 export interface Tobacco {
   id: string;
   brand: string;
@@ -50,6 +56,7 @@ export interface Tobacco {
   wishlist?: boolean;
   pinned?: boolean;
   barcodes?: string[];
+  photo?: PhotoMark;
   /** Grams split by the device that changed them, for syncing. Always adds up to `grams`. */
   gramsParts?: GramsParts;
   /** YYYY-MM-DD */
@@ -143,6 +150,11 @@ export interface SmokeSession {
   company?: string;
   rating: number; // 0 = unrated, 0.5..10
   notes: string;
+  /** Still going on, counted from `smokedAt` */
+  running?: boolean;
+  /** How long it took */
+  minutes?: number;
+  coalSets?: number;
   createdAt: string;
   updatedAt: string;
   deleted?: boolean;
@@ -208,6 +220,9 @@ export interface GoogleDriveConfig {
   fileName: string;
 }
 
+/** A part of the app the user can turn off */
+export type Feature = 'mixes' | 'sessions' | 'timers' | 'stats' | 'prepare';
+
 export interface AppSettings {
   stashMode: StashMode;
   lowStockGrams: number;
@@ -222,6 +237,10 @@ export interface AppSettings {
   /** General bowl types the user doesn't want to be offered */
   hiddenBowlTypes: BowlType[];
   leafPreference: LeafPreference;
+  /** Turned off on all devices. The data stays. */
+  hiddenFeatures: Feature[];
+  /** Turned off only on this device, never synced */
+  hiddenHere: Feature[];
   lastBowlGrams: number;
   /** Timer preset started with the last session, '' for none */
   sessionTimerId: string;
@@ -250,6 +269,8 @@ export interface ShishaData {
   sessions: SmokeSession[];
   routines: Routine[];
   settings: AppSettings;
+  /** Only inside a sync file: photo id -> picture in base64 */
+  photos?: Record<string, string>;
 }
 
 export interface ExportBundle {

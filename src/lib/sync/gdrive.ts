@@ -1,5 +1,6 @@
 import type { GoogleDriveConfig, ShishaData } from '../../types/shisha';
-import type { CloudSyncProvider } from './types';
+import { photoFileName, photoIdOf } from './photos';
+import type { CloudSyncProvider, PhotoStore } from './types';
 
 interface GoogleTokenResponse {
   access_token?: string;
@@ -194,6 +195,71 @@ export class GoogleDriveSyncProvider implements CloudSyncProvider {
     this.fileId = json.files?.[0]?.id ?? null;
     return this.fileId;
   }
+
+  private async headers(): Promise<Record<string, string>> {
+    const token = await requestGoogleAccessToken(this.config.clientId, this.interactive);
+    return { Authorization: `Bearer ${token}` };
+  }
+
+  /** Each photo is its own file in the same hidden folder, named after the diary it belongs to. */
+  readonly photos: PhotoStore = {
+    list: async () => {
+      const prefix = `${this.fileName}.photo.`;
+      const found = new Map<string, { ref: string; savedAt: number }>();
+      let page = '';
+      do {
+        const res = await driveFetch(
+          'photo list',
+          `https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&pageSize=1000&fields=nextPageToken,files(id,name,createdTime)${page && `&pageToken=${encodeURIComponent(page)}`}`,
+          { headers: await this.headers() },
+        );
+        const json = (await res.json()) as {
+          nextPageToken?: string;
+          files?: Array<{ id: string; name: string; createdTime: string }>;
+        };
+        for (const file of json.files ?? []) {
+          const id = file.name.startsWith(prefix) && photoIdOf(file.name.slice(prefix.length));
+          if (id) found.set(id, { ref: file.id, savedAt: Date.parse(file.createdTime) });
+        }
+        page = json.nextPageToken ?? '';
+      } while (page);
+      return found;
+    },
+    upload: async (id, photo) => {
+      const boundary = `shisha_photo_${id}`;
+      const metadata = JSON.stringify({
+        name: `${this.fileName}.photo.${photoFileName(id, photo)}`,
+        parents: ['appDataFolder'],
+      });
+      await driveFetch(
+        'photo upload',
+        'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',
+        {
+          method: 'POST',
+          headers: {
+            ...(await this.headers()),
+            'Content-Type': `multipart/related; boundary=${boundary}`,
+          },
+          body: new Blob([
+            `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n`,
+            `--${boundary}\r\nContent-Type: ${photo.type}\r\n\r\n`,
+            photo,
+            `\r\n--${boundary}--`,
+          ]),
+        },
+      );
+    },
+    download: async (ref) => {
+      const url = `https://www.googleapis.com/drive/v3/files/${ref}?alt=media`;
+      return (await driveFetch('photo download', url, { headers: await this.headers() })).blob();
+    },
+    remove: async (ref) => {
+      await driveFetch('photo removal', `https://www.googleapis.com/drive/v3/files/${ref}`, {
+        method: 'DELETE',
+        headers: await this.headers(),
+      });
+    },
+  };
 
   async pull(): Promise<ShishaData | null> {
     const token = await requestGoogleAccessToken(this.config.clientId, this.interactive);

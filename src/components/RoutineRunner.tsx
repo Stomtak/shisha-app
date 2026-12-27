@@ -9,10 +9,12 @@ import {
 } from '../lib/routine';
 import { onceOnly } from '../lib/undo';
 import { useShishaStore } from '../store/useShishaStore';
+import { useFeatures } from '../store/useFeatures';
 import { formatSeconds, useTimers } from '../store/useTimerStore';
 import type { Routine } from '../types/shisha';
 import { Modal } from './Modal';
 import { RoutinePack } from './RoutinePack';
+import { RunningSessions } from './RunningSessions';
 import { SessionModal } from './SessionModal';
 import { SuggestModal } from './SuggestModal';
 
@@ -42,6 +44,7 @@ export function RoutineRunner({
 }) {
   const { data } = useShishaStore();
   const { timers, startFromPreset } = useTimers();
+  const sessionsOn = useFeatures().sessions;
   const [open, setOpen] = useState<'gamba' | 'session' | null>(null);
 
   const step = currentStep(routine, progress);
@@ -181,10 +184,16 @@ export function RoutineRunner({
           )}
           {step?.action === 'session' && (
             <button type="button" onClick={() => onceOnly(() => setOpen('session'))} className={PRIMARY}>
-              <Flame className="h-5 w-5" /> Log the session
+              <Flame className="h-5 w-5" /> Start the session
             </button>
           )}
         </div>
+
+        {sessionsOn && (
+          <div className="mt-4">
+            <RunningSessions />
+          </div>
+        )}
 
         {timers.length > 0 && (
           <ul className="mt-4 space-y-1.5" aria-label="Running timers">
@@ -267,6 +276,7 @@ export function RoutineRunner({
           mix={mix}
           tobacco={tobacco}
           setup={progress.setup}
+          startNow
           onSaved={() => finish()}
           onClose={() => setOpen(null)}
         />

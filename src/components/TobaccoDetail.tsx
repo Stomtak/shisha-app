@@ -95,6 +95,19 @@ export function TobaccoDetail({
   } else if (t.packGrams) {
     facts.push(['Pack size', `${t.packGrams}g`]);
   }
+  if (!t.packPrice) {
+    facts.push([
+      'Price',
+      <button
+        key="price"
+        type="button"
+        onClick={() => setOpen('edit')}
+        className="font-medium text-rose-400 hover:text-rose-300"
+      >
+        Add price
+      </button>,
+    ]);
+  }
   if (inStash && days !== null) {
     facts.push([
       'Opened',

@@ -81,7 +81,7 @@ export function TobaccoPhotoField({
               </button>
             )}
           </div>
-          <p className="text-xs text-zinc-500">Photos stay on this device. They are not synced.</p>
+          <p className="text-xs text-zinc-500">Photos are made smaller. If you turn on sync, they go only to your own storage.</p>
         </div>
       </div>
       {error && (

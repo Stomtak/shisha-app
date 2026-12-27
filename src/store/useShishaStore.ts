@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type {
+  PhotoMark,
+  SmokeSession,
   AppSettings,
   ExportBundle,
   ImportStrategy,
@@ -9,15 +11,17 @@ import type {
   TimerPreset,
   Tobacco,
 } from '../types/shisha';
-import { clearPhotos, savePhoto } from '../lib/blobStore';
+import { clearPhotos, notePhotoEdit, photoEdits, preparePhotos, storePhoto } from '../lib/blobStore';
 import { deviceId, stampGrams } from '../lib/gramsSync';
 import { touchSettings } from '../lib/settingsMerge';
 import { duelResult } from '../lib/duels';
 import { withRatingHistory, withVersion } from '../lib/history';
-import { createInitialData } from '../lib/seed';
+import { createInitialData, UNTOUCHED } from '../lib/seed';
 import { removeSession, saveSession, type SessionInput } from '../lib/sessions';
 import { applyImportBundle, loadLocalData, mergeShishaData, saveLocalData } from '../lib/storage';
 import { runCloudSync } from '../lib/sync/engine';
+import { photosInFile, readPhotos, syncPhotos } from '../lib/sync/photos';
+import { isLocalFileSyncSupported } from '../lib/sync/localfile';
 import type { SyncStatus } from '../lib/sync/types';
 
 export type NewTobacco = Omit<Tobacco, 'id' | 'createdAt' | 'updatedAt'>;
@@ -48,6 +52,11 @@ interface ShishaContextValue {
   deleteTimerPreset: (id: string) => void;
   /** With `deduct` the grams are taken out of the stash. Editing first gives back the old ones. */
   upsertSession: (input: SessionInput, deduct: boolean) => string;
+  /** Changes a few fields that have nothing to do with the stash, e.g. the rating. */
+  patchSession: (
+    id: string,
+    patch: Partial<Pick<SmokeSession, 'running' | 'minutes' | 'coalSets' | 'rating' | 'notes'>>,
+  ) => void;
   /** Gives the grams back to the stash. */
   deleteSession: (id: string) => void;
   upsertRoutine: (input: Pick<Routine, 'name' | 'steps'> & { id?: string }) => void;
@@ -59,6 +68,10 @@ interface ShishaContextValue {
     authorOverride?: string,
   ) => { addedTobaccos: number; updatedTobaccos: number; addedMixes: number; updatedMixes: number };
   syncNow: (interactive?: boolean) => Promise<void>;
+  /** Adds the changes from a sync file the user loaded by hand. */
+  mergeSyncFile: (remote: ShishaData) => Promise<void>;
+  /** Saves or removes (null) the photo of a tobacco. */
+  setTobaccoPhoto: (id: string, photo: Blob | null) => Promise<void>;
   resetData: (withSamples: boolean) => void;
 }
 
@@ -81,7 +94,7 @@ export function useShishaStoreState(): ShishaContextValue {
       setLoaded(true);
       // Photos stay after a delete so that Undo can bring them back, and go on the next start
       for (const t of stored.tobaccos) {
-        if (t.deleted) void savePhoto(t.id, null).catch(() => undefined);
+        if (t.deleted) void storePhoto(t.id, null, '').catch(() => undefined);
       }
     });
     return () => {
@@ -102,20 +115,30 @@ export function useShishaStoreState(): ShishaContextValue {
     try {
       do {
         syncAgainRef.current = false;
-        const result = await runCloudSync(dataRef.current, interactive);
-        // Something may have been saved while the sync was running
-        setData((prev) => {
-          const next = mergeShishaData(prev, result.merged);
-          void saveLocalData(next);
-          return next;
+        const result = await runCloudSync(dataRef.current, interactive, {
+          // Something may have been saved while the sync was running
+          onMerged: (merged) =>
+            setData((prev) => {
+              const next = mergeShishaData(prev, merged);
+              void saveLocalData(next);
+              return next;
+            }),
+          onPhotos: (done, total) =>
+            setSyncStatus((prev) => ({ ...prev, photoProgress: { done, total } })),
         });
-        setSyncStatus({ state: 'ok', lastSyncedAt: result.syncedAt });
+        setSyncStatus({
+          state: 'ok',
+          lastSyncedAt: result.syncedAt,
+          photoNote: result.photoNote,
+        });
         // Let React hand the merged data to dataRef before another round
         await new Promise((resolve) => window.setTimeout(resolve, 50));
       } while (syncAgainRef.current);
     } catch (err) {
       setSyncStatus((prev) => ({
         ...prev,
+        photoProgress: undefined,
+        photoNote: undefined,
         state: 'error',
         error: err instanceof Error ? err.message : 'Sync failed',
       }));
@@ -124,13 +147,26 @@ export function useShishaStoreState(): ShishaContextValue {
     }
   }, []);
 
+  const mergeSyncFile = useCallback(async (remote: ShishaData) => {
+    const edits = new Map(photoEdits);
+    const { tobaccos } = mergeShishaData(dataRef.current, remote);
+    setData((prev) => {
+      const next = mergeShishaData(prev, remote);
+      void saveLocalData(next);
+      return next;
+    });
+    await syncPhotos(tobaccos, photosInFile(readPhotos(remote)), { edits, clean: false });
+  }, []);
+
   const commit = useCallback(
     (updater: (prev: ShishaData) => ShishaData) => {
       setData((prev) => {
         const next = stampGrams(prev, updater(prev), deviceId());
         void saveLocalData(next);
 
-        if (next.settings.autoSyncEnabled && next.settings.syncProvider !== 'none') {
+        const { autoSyncEnabled, syncProvider } = next.settings;
+        const byHand = syncProvider === 'localfile' && !isLocalFileSyncSupported();
+        if (autoSyncEnabled && syncProvider !== 'none' && !byHand) {
           if (syncTimerRef.current !== null) {
             window.clearTimeout(syncTimerRef.current);
           }
@@ -143,6 +179,46 @@ export function useShishaStoreState(): ShishaContextValue {
     },
     [syncNow],
   );
+
+  /** Doesn't count as an edit of the tobacco, so it can't win over a newer rating elsewhere. */
+  const markPhotos = useCallback(
+    (marks: Map<string, PhotoMark>) =>
+      commit((prev) => ({
+        ...prev,
+        tobaccos: prev.tobaccos.map((t) => {
+          const photo = marks.get(t.id);
+          return photo ? { ...t, photo } : t;
+        }),
+      })),
+    [commit],
+  );
+
+  const setTobaccoPhoto = useCallback(
+    async (id: string, photo: Blob | null) => {
+      const photoId = photo ? crypto.randomUUID() : '';
+      notePhotoEdit(id);
+      await storePhoto(id, photo, photoId);
+      markPhotos(new Map([[id, { id: photoId, at: new Date().toISOString() }]]));
+      // Again once the mark is in place, for a sync that started in between
+      window.setTimeout(() => notePhotoEdit(id), 200);
+    },
+    [markPhotos],
+  );
+
+  // Photos from older versions: make them smaller and let them sync
+  useEffect(() => {
+    if (!loaded) return;
+    void preparePhotos()
+      .then((found) => {
+        const marks = new Map<string, PhotoMark>();
+        for (const t of dataRef.current.tobaccos) {
+          const id = found.get(t.id);
+          if (id && !t.photo && !t.deleted) marks.set(t.id, { id, at: UNTOUCHED });
+        }
+        if (marks.size > 0) markPhotos(marks);
+      })
+      .catch(() => undefined);
+  }, [loaded, markPhotos]);
 
   const upsertTobacco: ShishaContextValue['upsertTobacco'] = useCallback(
     (input) => {
@@ -406,6 +482,17 @@ export function useShishaStoreState(): ShishaContextValue {
     [commit],
   );
 
+  const patchSession: ShishaContextValue['patchSession'] = useCallback(
+    (id, patch) => {
+      const now = new Date().toISOString();
+      commit((prev) => ({
+        ...prev,
+        sessions: prev.sessions.map((s) => (s.id === id ? { ...s, ...patch, updatedAt: now } : s)),
+      }));
+    },
+    [commit],
+  );
+
   const deleteSession = useCallback(
     (id: string) => {
       const now = new Date().toISOString();
@@ -504,12 +591,15 @@ export function useShishaStoreState(): ShishaContextValue {
     upsertTimerPreset,
     deleteTimerPreset,
     upsertSession,
+    patchSession,
     deleteSession,
     upsertRoutine,
     deleteRoutine,
     updateSettings,
     importBundle,
     syncNow,
+    mergeSyncFile,
+    setTobaccoPhoto,
     resetData,
   };
 }

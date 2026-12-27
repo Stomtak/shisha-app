@@ -197,7 +197,7 @@ export function TimersView() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-zinc-100">Coal &amp; Session Timers</h1>
+          <h1 className="text-xl font-bold text-zinc-100">Coal Timers</h1>
           <p className="text-xs text-zinc-400">
             Single timers, repeating timers, and chains that branch or start over
           </p>

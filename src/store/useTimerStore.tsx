@@ -274,6 +274,7 @@ interface TimerContextValue {
   startFromPreset: (preset: Pick<TimerPreset, 'name' | 'steps'> & Partial<TimerPreset>) => string;
   /** Removes everything one start of a preset has running. */
   stopRun: (runId: string) => void;
+  stopAll: () => void;
   startCustom: (name: string, durationSeconds: number, loop: boolean) => void;
   pauseTimer: (id: string) => void;
   resumeTimer: (id: string) => void;
@@ -412,6 +413,11 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
     return spawned[0]?.runId ?? '';
   }, []);
 
+  const stopAll = useCallback(() => {
+    alarmEngine.stopRinging();
+    setTimers([]);
+  }, []);
+
   const stopRun = useCallback((runId: string) => {
     alarmEngine.stopRinging();
     setTimers((prev) => prev.filter((t) => t.runId !== runId));
@@ -546,6 +552,7 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
         wakeLockActive,
         startFromPreset,
         stopRun,
+        stopAll,
         startCustom,
         pauseTimer,
         resumeTimer,

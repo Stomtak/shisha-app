@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Edit3, Plus, RotateCcw, Star, Trash2 } from 'lucide-react';
+import { useFeatures } from '../store/useFeatures';
+import { formatLength } from '../lib/runningSession';
 import { recentTotals, sessionGrams, tookFromStash } from '../lib/sessions';
 import { offerUndo, onceOnly } from '../lib/undo';
 import { useShishaStore } from '../store/useShishaStore';
@@ -7,6 +9,7 @@ import type { SmokeSession } from '../types/shisha';
 import { BowlDrawing } from './BowlDrawing';
 import { MixSwatch } from './MixDonut';
 import { RatingBadge } from './Rating';
+import { RunningSessions } from './RunningSessions';
 import { SessionModal } from './SessionModal';
 
 const PAGE = 30;
@@ -29,6 +32,8 @@ function SessionCard({
     session.bowl,
     session.pack,
     session.coals && `coals ${session.coals}`,
+    session.coalSets && !session.running && `${session.coalSets} ${session.coalSets === 1 ? 'set' : 'sets'} of coals`,
+    session.minutes && formatLength(session.minutes),
     session.company && `with ${session.company}`,
   ].filter(Boolean);
 
@@ -58,7 +63,11 @@ function SessionCard({
             <p className="mt-0.5 break-words text-xs text-zinc-400">{details.join(' · ')}</p>
           )}
         </div>
-        {session.rating > 0 ? (
+        {session.running ? (
+          <span className="shrink-0 rounded-lg bg-rose-500/15 px-2.5 py-1.5 text-xs font-medium text-rose-300">
+            Smoking now
+          </span>
+        ) : session.rating > 0 ? (
           <RatingBadge rating={session.rating} />
         ) : (
           <button
@@ -125,6 +134,7 @@ type Open = { mode: 'new' } | { mode: 'edit' | 'again'; session: SmokeSession };
 
 export function SessionsView() {
   const { sessions } = useShishaStore().data;
+  const mixesOn = useFeatures().mixes;
   const [open, setOpen] = useState<Open | null>(null);
   const [shown, setShown] = useState(PAGE);
   const list = useMemo(
@@ -156,9 +166,11 @@ export function SessionsView() {
         </button>
       </div>
 
+      <RunningSessions />
+
       {list.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-zinc-800 p-10 text-center text-sm text-zinc-400">
-          No sessions yet. Start one here, or press Smoke on any tobacco or mix.
+          No sessions yet. Start one here, or press Smoke on any tobacco{mixesOn && ' or mix'}.
         </div>
       ) : (
         <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">

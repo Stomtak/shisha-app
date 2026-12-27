@@ -55,7 +55,7 @@ const TEXT: Record<HelpLanguage, Text> = {
     items: [
       ['Cookie shisha_is_adult', 'Remembers your answer to the 18+ question', 'Yes: 1 year. No: until you close the browser'],
       ['Diary and settings', 'Tobaccos, mixes, sessions, routines, timers and settings, including the sync login if you enter one', 'Until you delete them'],
-      ['Photos and your own alarm sound', 'Shown and played only on this device', 'Until you delete them'],
+      ['Photos and your own alarm sound', 'Shown and played in the app. If you turn on sync, photos are also saved to your own storage', 'Until you delete them'],
       ['Running timers and routine', 'So they go on after a reload', 'Until they end, a routine 12 hours at most'],
       ['Random device number', 'Counts grams correctly when you sync several devices. It is written into your sync file', 'Until you delete the site data'],
       ['Small choices', 'That you have seen this notice, whether the reel is muted, when to remind you about ratings', 'Until you delete the site data'],
@@ -64,9 +64,9 @@ const TEXT: Record<HelpLanguage, Text> = {
     others: 'Who else receives something',
     otherItems: [
       'Cloudflare delivers this site and protects it. It processes your IP address and technical details of the connection, also outside the EU. If it suspects an attack, it may set its own security cookie.',
-      'Google, only if you turn on Google Drive sync. Its sign-in page then loads and Google sets its own cookies.',
-      'Your own Nextcloud or other server, only if you turn on that sync.',
-      'Photos of packs are read on your device and are not sent anywhere.',
+      'Google, only if you turn on Google Drive sync. Its sign-in page then loads, Google sets its own cookies, and your diary and photos are saved in your own Google Drive.',
+      'Your own Nextcloud or other server, only if you turn on that sync. It gets your diary and photos.',
+      'Text on photos of packs is read on your device. Photos never reach us, they only go to your own storage if you turn on sync.',
     ],
     who: 'Who is responsible',
     whoText: <>This site is run by {OPERATOR.name}. Contact: {telegram} or {github}, where messages are public.</>,
@@ -97,7 +97,7 @@ const TEXT: Record<HelpLanguage, Text> = {
     items: [
       ['Cookie shisha_is_adult', 'Pamatuje si odpověď na otázku, jestli ti je 18', 'Ano: 1 rok. Ne: do zavření prohlížeče'],
       ['Deník a nastavení', 'Tabáky, mixy, sessions, rutiny, časovače a nastavení, i přihlášení k synchronizaci, pokud ho zadáš', 'Dokud je nesmažeš'],
-      ['Fotky a vlastní zvuk budíku', 'Zobrazují se a hrají jen v tomto zařízení', 'Dokud je nesmažeš'],
+      ['Fotky a vlastní zvuk budíku', 'Zobrazují se a hrají v aplikaci. Když zapneš synchronizaci, fotky se uloží i do tvého úložiště', 'Dokud je nesmažeš'],
       ['Běžící časovače a rutina', 'Aby po obnovení stránky pokračovaly', 'Do skončení, rutina nejdéle 12 hodin'],
       ['Náhodné číslo zařízení', 'Správně počítá gramy, když synchronizuješ víc zařízení. Zapisuje se do tvého sync souboru', 'Dokud nesmažeš data webu'],
       ['Drobné volby', 'Že už znáš toto oznámení, jestli je gamba ztlumená a kdy připomenout hodnocení', 'Dokud nesmažeš data webu'],
@@ -106,9 +106,9 @@ const TEXT: Record<HelpLanguage, Text> = {
     others: 'Kdo další něco dostane',
     otherItems: [
       'Cloudflare tento web doručuje a chrání. Zpracovává tvou IP adresu a technické údaje o připojení, a to i mimo EU. Při podezření na útok může uložit vlastní bezpečnostní cookie.',
-      'Google, jen pokud zapneš synchronizaci přes Google Drive. Načte se jeho přihlášení a Google si uloží vlastní cookies.',
-      'Tvůj Nextcloud nebo jiný server, jen pokud takovou synchronizaci zapneš.',
-      'Fotky balení se čtou v tvém zařízení a nikam se neposílají.',
+      'Google, jen pokud zapneš synchronizaci přes Google Drive. Načte se jeho přihlášení, Google si uloží vlastní cookies a deník i fotky se uloží na tvůj Google Disk.',
+      'Tvůj Nextcloud nebo jiný server, jen pokud takovou synchronizaci zapneš. Dostane deník a fotky.',
+      'Text na fotkách balení se čte v tvém zařízení. K nám se fotky nedostanou, uloží se jen do tvého úložiště, když zapneš synchronizaci.',
     ],
     who: 'Kdo za to odpovídá',
     whoText: <>Web provozuje {OPERATOR.name}. Kontakt: {telegram} nebo {github}, kde jsou zprávy veřejné.</>,

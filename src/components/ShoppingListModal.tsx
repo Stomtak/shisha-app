@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
+import { useFeatures } from '../store/useFeatures';
 import { buildShoppingList, type ShoppingEntry } from '../lib/insights';
 import { offerUndo, onceOnly } from '../lib/undo';
 import { useShishaStore } from '../store/useShishaStore';
@@ -20,7 +21,12 @@ const priceOf = (entry: ShoppingEntry) => entry.tobacco?.packPrice || 0;
 export function ShoppingListModal({ onClose }: { onClose: () => void }) {
   const { data, patchTobacco, upsertTobacco, deleteTobacco } = useShishaStore();
   const { stashMode, lowStockGrams, currency } = data.settings;
-  const entries = buildShoppingList(data, stashMode, lowStockGrams);
+  const mixesOn = useFeatures().mixes;
+  const entries = buildShoppingList(
+    { tobaccos: data.tobaccos, mixes: mixesOn ? data.mixes : [] },
+    stashMode,
+    lowStockGrams,
+  );
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   const priced = entries.filter((e) => priceOf(e) > 0);
@@ -100,7 +106,7 @@ export function ShoppingListModal({ onClose }: { onClose: () => void }) {
     >
       {entries.length === 0 ? (
         <p className="py-10 text-center text-sm text-zinc-400">
-          Nothing to buy. Your stash covers all your mixes.
+          {mixesOn ? 'Nothing to buy. Your stash covers all your mixes.' : 'Nothing to buy.'}
         </p>
       ) : (
         <ul className="divide-y divide-zinc-800">
@@ -114,8 +120,12 @@ export function ShoppingListModal({ onClose }: { onClose: () => void }) {
                   {REASONS[entry.reason]}
                   {entry.reason === 'low' && ` (${entry.tobacco?.grams}g left)`}
                   {priceOf(entry) > 0 && ` · ${money(priceOf(entry))}`}
-                  {entry.usedIn.length > 0 && ` · for ${entry.usedIn.join(', ')}`}
                 </div>
+                {entry.usedIn.length > 0 && (
+                  <div className="mt-0.5 break-words text-xs text-zinc-400">
+                    Needed for your {entry.usedIn.length === 1 ? 'mix' : 'mixes'}: {entry.usedIn.join(', ')}
+                  </div>
+                )}
               </div>
               <button
                 type="button"

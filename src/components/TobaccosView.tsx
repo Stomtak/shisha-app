@@ -15,6 +15,9 @@ import {
   Sparkles,
   Trash2,
   Users,
+  Dices,
+  Swords,
+  Zap,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { otherNames } from '../lib/aliases';
@@ -29,7 +32,14 @@ import { CompareModal } from './CompareModal';
 import { PackScanner } from './PackScanner';
 import { RatingBadge, RatingText } from './Rating';
 import { ShoppingListModal } from './ShoppingListModal';
+import { useFeatures } from '../store/useFeatures';
+import { DuelModal } from './DuelModal';
+import { PrepareHookah } from './PrepareHookah';
+import { QuickRateModal } from './QuickRateModal';
+import { RunningSessions } from './RunningSessions';
+import { RunningTimers } from './RunningTimers';
 import { SmokeButton } from './SmokeButton';
+import { SuggestModal } from './SuggestModal';
 import { TasteFinder } from './TasteFinder';
 import { TobaccoDetail } from './TobaccoDetail';
 import { TobaccoModal } from './TobaccoModal';
@@ -279,7 +289,7 @@ export function TobaccoCard({
 }
 
 type StashFilter = 'all' | 'stash' | 'want';
-type Tool = 'brands' | 'taste' | 'scan' | 'compare' | 'shopping';
+type Tool = 'gamba' | 'brands' | 'taste' | 'scan' | 'compare' | 'duels' | 'rate' | 'shopping';
 
 const FILTERS: Array<{ value: StashFilter; label: string }> = [
   { value: 'all', label: 'All' },
@@ -288,14 +298,18 @@ const FILTERS: Array<{ value: StashFilter; label: string }> = [
 ];
 
 const TOOLS: Array<{ id: Tool; label: string; icon: typeof Plus }> = [
+  { id: 'gamba', label: 'What should I smoke?', icon: Dices },
   { id: 'brands', label: 'Browse brands', icon: Library },
   { id: 'taste', label: 'Find by taste', icon: Sparkles },
   { id: 'scan', label: 'Scan pack', icon: ScanBarcode },
   { id: 'compare', label: 'Compare', icon: GitCompare },
+  { id: 'duels', label: 'Duels', icon: Swords },
+  { id: 'rate', label: 'Quick rating', icon: Zap },
   { id: 'shopping', label: 'Shopping List', icon: ShoppingCart },
 ];
 
-export function TobaccosView() {
+/** `home` when it is the first tab, which also starts the routine and shows running timers. */
+export function TobaccosView({ home }: { home: boolean }) {
   const { data, upsertTobacco } = useShishaStore();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<StashFilter>('all');
@@ -337,8 +351,15 @@ export function TobaccosView() {
     (t) => !t.wishlist && isTobaccoInStash(t, mode),
   ).length;
 
+  const on = useFeatures();
+  // The first tab always has the gamba button, so it isn't here twice
+  const tools = TOOLS.filter((t) => home || t.id !== 'gamba');
+
   return (
     <div className="space-y-4">
+      {home && on.prepare && <PrepareHookah />}
+      {home && on.sessions && <RunningSessions />}
+      {home && <RunningTimers />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-zinc-100">Tobacco Diary</h1>
@@ -358,13 +379,13 @@ export function TobaccosView() {
         </button>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {TOOLS.map(({ id, label, icon: Icon }) => (
+      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
+        {tools.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             type="button"
             onClick={() => setTool(id)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-zinc-700 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
           >
             <Icon className="h-4 w-4 text-zinc-400" /> {label}
           </button>
@@ -434,6 +455,9 @@ export function TobaccosView() {
         </div>
       )}
 
+      {tool === 'gamba' && <SuggestModal onClose={closeTool} />}
+      {tool === 'duels' && <DuelModal onClose={closeTool} />}
+      {tool === 'rate' && <QuickRateModal onClose={closeTool} />}
       {tool === 'brands' && <BrandBrowser onClose={closeTool} />}
       {tool === 'taste' && <TasteFinder onClose={closeTool} />}
       {tool === 'scan' && <PackScanner onClose={closeTool} />}
