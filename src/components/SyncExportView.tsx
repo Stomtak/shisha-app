@@ -14,7 +14,7 @@ import { DIARY_FILES, canShareJson, downloadJson, shareJson } from '../lib/share
 import { isLocalFileSyncSupported } from '../lib/sync/localfile';
 import { useShishaStore } from '../store/useShishaStore';
 import type { ExportBundle, ImportStrategy, SyncProviderType } from '../types/shisha';
-import { builtInClientId, cleanClientId } from '../lib/sync/gdrive';
+import { builtInClientId, cleanClientId, clearGoogleToken, googleTokenRemainingMs } from '../lib/sync/gdrive';
 import { GoogleDriveHelp } from './GoogleDriveHelp';
 import { LocalFileSync } from './LocalFileSync';
 
@@ -459,7 +459,11 @@ export function SyncExportView() {
           </div>
         )}
 
-        {provider === 'gdrive' && (
+        {provider === 'gdrive' && (() => {
+          const activeClientId = typedClientId || builtIn;
+          const remainingMs = activeClientId ? googleTokenRemainingMs(activeClientId) : 0;
+          const remainingMin = Math.ceil(remainingMs / 60_000);
+          return (
           <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950 p-4">
             {builtIn ? (
               <>
@@ -467,6 +471,25 @@ export function SyncExportView() {
                   Your diary goes into a hidden folder in your own Google Drive. Only this app can open
                   it. Press <strong className="text-zinc-100">Sync Now</strong> and sign in with Google.
                 </p>
+                {remainingMs > 0 ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+                    <span>Signed in to Google (about {remainingMin} min left, stays signed in if you close the tab).</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearGoogleToken();
+                        updateSettings({ gdrive: { ...data.settings.gdrive! } });
+                      }}
+                      className="rounded-md border border-emerald-500/40 px-2 py-0.5 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/20"
+                    >
+                      Sign out
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-zinc-500">
+                    Google tokens last about 1 hour in apps without a server. Staying signed in works across tab reloads until then; afterwards press Sync Now to renew.
+                  </p>
+                )}
                 <details open={ownClient || undefined}>
                   <summary className="cursor-pointer text-xs text-zinc-400 hover:text-zinc-200">
                     Use my own Client ID
@@ -494,7 +517,8 @@ export function SyncExportView() {
               </>
             )}
           </div>
-        )}
+          );
+        })()}
 
         {provider === 'localfile' && <LocalFileSync />}
 

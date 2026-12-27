@@ -34,9 +34,68 @@ const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 
 const SIGN_IN_LIMIT_MS = 3 * 60_000;
 const REQUEST_LIMIT_MS = 60_000;
+const TOKEN_STORAGE_KEY = 'shisha-gdrive-token-v1';
 
-let cachedToken: { token: string; expiresAt: number } | null = null;
+interface StoredGoogleToken {
+  clientId: string;
+  token: string;
+  expiresAt: number;
+}
+
+let cachedToken: StoredGoogleToken | null = null;
 let gisLoadedPromise: Promise<void> | null = null;
+
+function readStoredToken(clientId: string): StoredGoogleToken | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(TOKEN_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredGoogleToken> | null;
+    if (
+      !parsed ||
+      parsed.clientId !== clientId ||
+      typeof parsed.token !== 'string' ||
+      !parsed.token ||
+      typeof parsed.expiresAt !== 'number'
+    ) {
+      return null;
+    }
+    if (Date.now() >= parsed.expiresAt - 30_000) return null;
+    return { clientId: parsed.clientId, token: parsed.token, expiresAt: parsed.expiresAt };
+  } catch {
+    return null;
+  }
+}
+
+function saveStoredToken(entry: StoredGoogleToken | null): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (entry) localStorage.setItem(TOKEN_STORAGE_KEY, JSON.stringify(entry));
+    else localStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // Storage blocked: in-memory token still works for this tab
+  }
+}
+
+function getValidToken(clientId: string): StoredGoogleToken | null {
+  const id = cleanClientId(clientId);
+  if (!id) return null;
+  if (cachedToken && cachedToken.clientId === id && Date.now() < cachedToken.expiresAt - 30_000) {
+    return cachedToken;
+  }
+  const stored = readStoredToken(id);
+  if (stored) {
+    cachedToken = stored;
+    return stored;
+  }
+  return null;
+}
+
+/** Remaining valid time (ms) for a persisted Google sign-in token, or 0 if signed out / expired. */
+export function googleTokenRemainingMs(clientId: string): number {
+  const valid = getValidToken(clientId);
+  return valid ? Math.max(0, valid.expiresAt - Date.now()) : 0;
+}
 
 function loadGisScript(): Promise<void> {
   if (typeof window === 'undefined') {
@@ -123,8 +182,9 @@ export async function requestGoogleAccessToken(
   if (!id) {
     throw new Error('This is not a Google Client ID. It ends with .apps.googleusercontent.com.');
   }
-  if (cachedToken && Date.now() < cachedToken.expiresAt - 30_000) {
-    return cachedToken.token;
+  const valid = getValidToken(id);
+  if (valid) {
+    return valid.token;
   }
   // Without a click the browser blocks Google's window, so automatic sync doesn't open it
   if (!interactive) {
@@ -154,9 +214,11 @@ export async function requestGoogleAccessToken(
           return;
         }
         cachedToken = {
+          clientId: id,
           token: resp.access_token,
           expiresAt: Date.now() + (resp.expires_in ?? 3600) * 1000,
         };
+        saveStoredToken(cachedToken);
         resolve(resp.access_token);
       },
     });
@@ -166,6 +228,7 @@ export async function requestGoogleAccessToken(
 
 export function clearGoogleToken(): void {
   cachedToken = null;
+  saveStoredToken(null);
 }
 
 export class GoogleDriveSyncProvider implements CloudSyncProvider {

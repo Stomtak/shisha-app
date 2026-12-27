@@ -135,6 +135,51 @@ export interface Routine {
   deleted?: boolean;
 }
 
+/** A packed bowl in an in-progress routine: what is in it and how */
+export interface RoutineBowl {
+  pick: string;
+  setup: BowlSetupValue;
+}
+
+/** Timer started by a routine step, including wall-clock end time for cross-device sync */
+export interface RoutineTimerRun {
+  run: string;
+  first?: string;
+  endsAt?: number;
+  device?: string;
+}
+
+/** Where the user is in a routine. Synced across devices via RoutineState. */
+export interface RoutineProgress {
+  routineId: string;
+  /** Ids of finished and skipped steps */
+  done: string[];
+  skipped: string[];
+  /** Finished and skipped steps in the order it happened */
+  order?: string[];
+  /** 'mix:<id>' or 'tobacco:<id>' chosen by the gamba step */
+  pick?: string;
+  /** Bowl and packing chosen by the pack step */
+  setup?: BowlSetupValue;
+  /** Bowls packed before that one */
+  bowls?: RoutineBowl[];
+  /** The step the user chose to do next, out of order */
+  focus?: string;
+  /** What was started by timer steps, by step id. `first` is the timer that has to ring. */
+  runs?: Record<string, RoutineTimerRun>;
+  /** Timer steps whose timer has rung */
+  rung?: string[];
+  /** Steps the user decided not to wait for */
+  forced?: string[];
+  startedAt: number;
+}
+
+/** Synced snapshot of in-progress routine state (null means finished/cleared). */
+export interface RoutineState {
+  progress: RoutineProgress | null;
+  updatedAt: string;
+}
+
 export interface SessionItem {
   tobaccoId?: string;
   brand: string;
@@ -222,6 +267,38 @@ export interface TimerPreset {
   deleted?: boolean;
 }
 
+export interface ActiveTimer {
+  id: string;
+  presetName?: string;
+  step: TimerStep;
+  /** The whole chain, needed to go back to an earlier step. Missing on timers saved by older versions. */
+  chain?: TimerStep[];
+  /** Shared by all timers that came from the same start of a preset */
+  runId?: string;
+  /** How many times each step of the run has started, by step id. The same on all its timers. */
+  rounds?: Record<string, number>;
+  durationSeconds: number;
+  remainingSeconds: number;
+  endsAt: number | null; // epoch ms when running
+  finishedAt?: number | null; // epoch ms when it reached 0
+  status: 'running' | 'paused' | 'ringing';
+  round: number;
+  spawnedBranches: boolean;
+  /** What "Done" replaced with this timer, so that it can be taken back (local only) */
+  undo?: {
+    /** The same on everything that one "Done" started */
+    group: string;
+    /** The confirmed timer first, then others it replaced */
+    before: ActiveTimer[];
+  };
+}
+
+/** Synced snapshot of active timers across devices (empty array = all done/stopped). */
+export interface ActiveTimersState {
+  timers: ActiveTimer[];
+  updatedAt: string;
+}
+
 export interface WebDavConfig {
   url: string;
   username: string;
@@ -282,6 +359,8 @@ export interface ShishaData {
   timerPresets: TimerPreset[];
   sessions: SmokeSession[];
   routines: Routine[];
+  routineState?: RoutineState;
+  activeTimersState?: ActiveTimersState;
   settings: AppSettings;
   /** Only inside a sync file: photo id -> picture in base64 */
   photos?: Record<string, string>;

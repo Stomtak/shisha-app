@@ -10,36 +10,12 @@ import {
 import { alarmEngine } from '../lib/alarm';
 import { stepsAfter } from '../lib/timerChain';
 import { offerUndo } from '../lib/undo';
-import type { TimerPreset, TimerStep } from '../types/shisha';
+import type { ActiveTimer, TimerPreset, TimerStep } from '../types/shisha';
 import { useShishaStore } from './useShishaStore';
 
-const ACTIVE_TIMERS_KEY = 'shisha-active-timers-v1';
+export type { ActiveTimer };
 
-export interface ActiveTimer {
-  id: string;
-  presetName?: string;
-  step: TimerStep;
-  /** The whole chain, needed to go back to an earlier step. Missing on timers saved by older versions. */
-  chain?: TimerStep[];
-  /** Shared by all timers that came from the same start of a preset */
-  runId?: string;
-  /** How many times each step of the run has started, by step id. The same on all its timers. */
-  rounds?: Record<string, number>;
-  durationSeconds: number;
-  remainingSeconds: number;
-  endsAt: number | null; // epoch ms when running
-  finishedAt?: number | null; // epoch ms when it reached 0
-  status: 'running' | 'paused' | 'ringing';
-  round: number;
-  spawnedBranches: boolean;
-  /** What "Done" replaced with this timer, so that it can be taken back */
-  undo?: {
-    /** The same on everything that one "Done" started */
-    group: string;
-    /** The confirmed timer first, then others it replaced */
-    before: ActiveTimer[];
-  };
-}
+const ACTIVE_TIMERS_KEY = 'shisha-active-timers-v1';
 
 const DOUBLE_CLICK_MS = 450;
 
@@ -290,7 +266,7 @@ interface TimerContextValue {
 const TimerContext = createContext<TimerContextValue | null>(null);
 
 export function TimerProvider({ children }: { children: React.ReactNode }) {
-  const { data } = useShishaStore();
+  const { data, setActiveTimersState } = useShishaStore();
   const [timers, setTimers] = useState<ActiveTimer[]>(() => loadPersistedTimers());
   const [wakeLockActive, setWakeLockActive] = useState(false);
 
@@ -298,6 +274,21 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
   settingsRef.current = data.settings;
   const timersRef = useRef(timers);
   timersRef.current = timers;
+  const lastSyncedAtRef = useRef<string | undefined>(undefined);
+
+  const updateAndSync = useCallback(
+    (updater: (prev: ActiveTimer[]) => ActiveTimer[]) => {
+      const next = updater(timersRef.current);
+      if (next === timersRef.current) return;
+      timersRef.current = next;
+      setTimers(next);
+      savePersistedTimers(next);
+      const ts = new Date().toISOString();
+      lastSyncedAtRef.current = ts;
+      setActiveTimersState(next, ts);
+    },
+    [setActiveTimersState],
+  );
 
   // Persist active timers to localStorage whenever list structure or status changes
   const persistenceKey = timers
@@ -341,6 +332,21 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
 
   // Done and Stop silence everything at once, then whatever still rings starts again
   const [ringRestarts, restartRinging] = useReducer((n: number) => n + 1, 0);
+
+  // Apply timer state changes pulled from another device via cloud sync
+  const syncedTimersAt = data.activeTimersState?.updatedAt;
+  useEffect(() => {
+    const remote = data.activeTimersState;
+    if (!remote || !remote.updatedAt) return;
+    if (lastSyncedAtRef.current && remote.updatedAt <= lastSyncedAtRef.current) return;
+    lastSyncedAtRef.current = remote.updatedAt;
+    const reconciled = reconcileTimersAt(remote.timers, Date.now());
+    alarmEngine.stopRinging();
+    timersRef.current = reconciled;
+    setTimers(reconciled);
+    savePersistedTimers(reconciled);
+    restartRinging();
+  }, [syncedTimersAt]);
   const ringingRef = useRef(ringingTimers);
   ringingRef.current = ringingTimers;
   const ringingKey = ringingTimers.map((t) => `${t.id}:${t.round}`).join('|');
@@ -394,90 +400,111 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
     };
   }, [hasActiveTimers, data.settings.keepScreenAwake]);
 
-  const startFromPreset: TimerContextValue['startFromPreset'] = useCallback((preset) => {
-    alarmEngine.unlock();
-    const roots: TimerStep[] =
-      preset.steps && preset.steps.length > 0
-        ? preset.steps
-        : [
-            {
-              id: crypto.randomUUID(),
-              label: preset.name,
-              durationSeconds: Math.max(5, preset.durationSeconds ?? 15 * 60),
-              loop: Boolean(preset.autoRestartOnAck),
-            },
-          ];
-    const now = Date.now();
-    const spawned = startChain(roots, now, preset.name);
-    setTimers((prev) => [...spawned, ...prev]);
-    return spawned[0]?.runId ?? '';
-  }, []);
+  const startFromPreset: TimerContextValue['startFromPreset'] = useCallback(
+    (preset) => {
+      alarmEngine.unlock();
+      const roots: TimerStep[] =
+        preset.steps && preset.steps.length > 0
+          ? preset.steps
+          : [
+              {
+                id: crypto.randomUUID(),
+                label: preset.name,
+                durationSeconds: Math.max(5, preset.durationSeconds ?? 15 * 60),
+                loop: Boolean(preset.autoRestartOnAck),
+              },
+            ];
+      const now = Date.now();
+      const spawned = startChain(roots, now, preset.name);
+      updateAndSync((prev) => [...spawned, ...prev]);
+      return spawned[0]?.runId ?? '';
+    },
+    [updateAndSync],
+  );
 
   const stopAll = useCallback(() => {
     alarmEngine.stopRinging();
-    setTimers([]);
-  }, []);
+    updateAndSync(() => []);
+  }, [updateAndSync]);
 
-  const stopRun = useCallback((runId: string) => {
-    alarmEngine.stopRinging();
-    setTimers((prev) => prev.filter((t) => t.runId !== runId));
-    restartRinging();
-  }, []);
+  const stopRun = useCallback(
+    (runId: string) => {
+      alarmEngine.stopRinging();
+      updateAndSync((prev) => prev.filter((t) => t.runId !== runId));
+      restartRinging();
+    },
+    [updateAndSync],
+  );
 
-  const startCustom = useCallback((name: string, durationSeconds: number, loop: boolean) => {
-    alarmEngine.unlock();
-    const step: TimerStep = {
-      id: crypto.randomUUID(),
-      label: name.trim() || 'Custom Timer',
-      durationSeconds: Math.max(5, Math.round(durationSeconds)),
-      loop,
-    };
-    const spawned = startChain([step], Date.now());
-    setTimers((prev) => [...spawned, ...prev]);
-  }, []);
+  const startCustom = useCallback(
+    (name: string, durationSeconds: number, loop: boolean) => {
+      alarmEngine.unlock();
+      const step: TimerStep = {
+        id: crypto.randomUUID(),
+        label: name.trim() || 'Custom Timer',
+        durationSeconds: Math.max(5, Math.round(durationSeconds)),
+        loop,
+      };
+      const spawned = startChain([step], Date.now());
+      updateAndSync((prev) => [...spawned, ...prev]);
+    },
+    [updateAndSync],
+  );
 
-  const pauseTimer = useCallback((id: string) => {
-    setTimers((prev) =>
-      prev.map((t) =>
-        t.id === id && t.status === 'running' ? { ...t, status: 'paused', endsAt: null } : t,
-      ),
-    );
-  }, []);
+  const pauseTimer = useCallback(
+    (id: string) => {
+      updateAndSync((prev) =>
+        prev.map((t) =>
+          t.id === id && t.status === 'running' ? { ...t, status: 'paused', endsAt: null } : t,
+        ),
+      );
+    },
+    [updateAndSync],
+  );
 
-  const resumeTimer = useCallback((id: string) => {
-    alarmEngine.unlock();
-    const now = Date.now();
-    setTimers((prev) =>
-      prev.map((t) =>
-        t.id === id && t.status === 'paused'
-          ? { ...t, status: 'running', endsAt: now + t.remainingSeconds * 1000, finishedAt: null }
-          : t,
-      ),
-    );
-  }, []);
+  const resumeTimer = useCallback(
+    (id: string) => {
+      alarmEngine.unlock();
+      const now = Date.now();
+      updateAndSync((prev) =>
+        prev.map((t) =>
+          t.id === id && t.status === 'paused'
+            ? { ...t, status: 'running', endsAt: now + t.remainingSeconds * 1000, finishedAt: null }
+            : t,
+        ),
+      );
+    },
+    [updateAndSync],
+  );
 
-  const adjustTimerSeconds = useCallback((id: string, deltaSeconds: number) => {
-    const now = Date.now();
-    setTimers((prev) =>
-      prev.map((t) => {
-        if (t.id !== id || t.status === 'ringing') return t;
-        const nextRemaining = Math.max(5, t.remainingSeconds + deltaSeconds);
-        const nextDuration = Math.max(t.durationSeconds, nextRemaining);
-        return {
-          ...t,
-          durationSeconds: nextDuration,
-          remainingSeconds: nextRemaining,
-          endsAt: t.status === 'running' ? now + nextRemaining * 1000 : null,
-        };
-      }),
-    );
-  }, []);
+  const adjustTimerSeconds = useCallback(
+    (id: string, deltaSeconds: number) => {
+      const now = Date.now();
+      updateAndSync((prev) =>
+        prev.map((t) => {
+          if (t.id !== id || t.status === 'ringing') return t;
+          const nextRemaining = Math.max(5, t.remainingSeconds + deltaSeconds);
+          const nextDuration = Math.max(t.durationSeconds, nextRemaining);
+          return {
+            ...t,
+            durationSeconds: nextDuration,
+            remainingSeconds: nextRemaining,
+            endsAt: t.status === 'running' ? now + nextRemaining * 1000 : null,
+          };
+        }),
+      );
+    },
+    [updateAndSync],
+  );
 
   /** Brings a finished or removed timer back. Its clock went on in the meantime. */
-  const putBack = (timer: ActiveTimer) =>
-    setTimers((prev) =>
-      prev.some((t) => t.id === timer.id) ? prev : reconcileTimersAt([timer, ...prev], Date.now()),
-    );
+  const putBack = useCallback(
+    (timer: ActiveTimer) =>
+      updateAndSync((prev) =>
+        prev.some((t) => t.id === timer.id) ? prev : reconcileTimersAt([timer, ...prev], Date.now()),
+      ),
+    [updateAndSync],
+  );
 
   const lastClickRef = useRef(-Infinity);
   /** The next timer slides under the pointer. The second half of a double click must not hit it. */
@@ -488,61 +515,76 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
     return false;
   };
 
-  const acknowledgeTimer = useCallback((id: string) => {
-    const now = Date.now();
-    const target = timersRef.current.find((t) => t.id === id);
-    if (isDoubleClick()) return;
+  const acknowledgeTimer = useCallback(
+    (id: string) => {
+      const now = Date.now();
+      const target = timersRef.current.find((t) => t.id === id);
+      if (isDoubleClick()) return;
 
-    alarmEngine.stopRinging();
-    alarmEngine.unlock();
-    setTimers((prev) => acknowledgeAt(prev, id, now));
-    restartRinging();
-    // Nothing follows that could carry the way back
-    if (target && !target.step.loop && upcomingSteps(target).length === 0) {
-      offerUndo(`${target.step.label} done`, () => putBack(target));
-    }
-  }, []);
+      alarmEngine.stopRinging();
+      alarmEngine.unlock();
+      updateAndSync((prev) => acknowledgeAt(prev, id, now));
+      restartRinging();
+      // Nothing follows that could carry the way back
+      if (target && !target.step.loop && upcomingSteps(target).length === 0) {
+        offerUndo(`${target.step.label} done`, () => putBack(target));
+      }
+    },
+    [updateAndSync, putBack],
+  );
 
-  const revertTimer = useCallback((id: string) => {
-    alarmEngine.stopRinging();
-    alarmEngine.unlock();
-    const now = Date.now();
-    setTimers((prev) => revertAt(prev, id, now));
-    restartRinging();
-  }, []);
+  const revertTimer = useCallback(
+    (id: string) => {
+      alarmEngine.stopRinging();
+      alarmEngine.unlock();
+      const now = Date.now();
+      updateAndSync((prev) => revertAt(prev, id, now));
+      restartRinging();
+    },
+    [updateAndSync],
+  );
 
-  const triggerNextSteps = useCallback((id: string) => {
-    alarmEngine.unlock();
-    const now = Date.now();
-    setTimers((prev) => skipAheadAt(prev, id, now));
-  }, []);
+  const triggerNextSteps = useCallback(
+    (id: string) => {
+      alarmEngine.unlock();
+      const now = Date.now();
+      updateAndSync((prev) => skipAheadAt(prev, id, now));
+    },
+    [updateAndSync],
+  );
 
-  const dismissTimer = useCallback((id: string) => {
-    if (isDoubleClick()) return;
-    const target = timersRef.current.find((t) => t.id === id);
-    alarmEngine.stopRinging();
-    setTimers((prev) => prev.filter((t) => t.id !== id));
-    restartRinging();
-    if (target) offerUndo(`${target.step.label} stopped`, () => putBack(target));
-  }, []);
+  const dismissTimer = useCallback(
+    (id: string) => {
+      if (isDoubleClick()) return;
+      const target = timersRef.current.find((t) => t.id === id);
+      alarmEngine.stopRinging();
+      updateAndSync((prev) => prev.filter((t) => t.id !== id));
+      restartRinging();
+      if (target) offerUndo(`${target.step.label} stopped`, () => putBack(target));
+    },
+    [updateAndSync, putBack],
+  );
 
-  const resetTimer = useCallback((id: string) => {
-    alarmEngine.unlock();
-    const now = Date.now();
-    setTimers((prev) =>
-      prev.map((t) =>
-        t.id === id
-          ? {
-              ...t,
-              remainingSeconds: t.durationSeconds,
-              endsAt: now + t.durationSeconds * 1000,
-              finishedAt: null,
-              status: 'running',
-            }
-          : t,
-      ),
-    );
-  }, []);
+  const resetTimer = useCallback(
+    (id: string) => {
+      alarmEngine.unlock();
+      const now = Date.now();
+      updateAndSync((prev) =>
+        prev.map((t) =>
+          t.id === id
+            ? {
+                ...t,
+                remainingSeconds: t.durationSeconds,
+                endsAt: now + t.durationSeconds * 1000,
+                finishedAt: null,
+                status: 'running',
+              }
+            : t,
+        ),
+      );
+    },
+    [updateAndSync],
+  );
 
   return (
     <TimerContext.Provider

@@ -1,15 +1,13 @@
 import { useEffect, useState } from 'react';
 import { ChevronRight, Edit3, ListChecks, Plus, Star, Trash2 } from 'lucide-react';
 import { visibleRoutine } from '../lib/features';
+import { deviceId } from '../lib/gramsSync';
 import { useFeatures } from '../store/useFeatures';
 import {
   currentStep,
-  loadProgress,
   newlyRung,
   nextUp,
-  saveProgress,
   startRoutine,
-  type RoutineProgress,
 } from '../lib/routine';
 import { offerUndo, onceOnly } from '../lib/undo';
 import { formatSeconds, useTimers } from '../store/useTimerStore';
@@ -23,30 +21,47 @@ const HASH = '#prepare';
 
 /** The big button on the home screen, the list of routines and the routine itself. */
 export function PrepareHookah() {
-  const { data, deleteRoutine, updateSettings, upsertRoutine } = useShishaStore();
+  const { data, deleteRoutine, setRoutineProgress, updateSettings, upsertRoutine } = useShishaStore();
   const on = useFeatures();
   const routines = data.routines.filter((r) => !r.deleted);
-  const [progress, setProgressState] = useState<RoutineProgress | null>(loadProgress);
+  const progress = data.routineState?.progress ?? null;
+  const setProgress = setRoutineProgress;
   const [view, setView] = useState<'list' | 'run' | null>(null);
   const [editing, setEditing] = useState<Routine | 'new' | null>(null);
-
-  const setProgress = (next: RoutineProgress | null) => {
-    setProgressState(next);
-    saveProgress(next);
-  };
+  const [now, setNow] = useState(() => Date.now());
 
   const saved = progress ? routines.find((r) => r.id === progress.routineId) : undefined;
   const active = saved && visibleRoutine(saved, on);
   const { timers } = useTimers();
-  const step = active && progress ? currentStep(active, progress, timers) : undefined;
-  const waiting = active && progress && !step ? nextUp(active, progress, timers)?.block : undefined;
+  const thisDevice = deviceId();
+  const step = active && progress ? currentStep(active, progress, timers, now, thisDevice) : undefined;
+  const waiting =
+    active && progress && !step ? nextUp(active, progress, timers, now, thisDevice)?.block : undefined;
+
+  // Keep remote-device timer countdowns ticking even when no local timer is running
+  const hasRemoteTimer = Boolean(
+    progress &&
+      Object.entries(progress.runs ?? {}).some(
+        ([id, r]) =>
+          !progress.rung?.includes(id) &&
+          r.endsAt &&
+          r.endsAt > now &&
+          r.device &&
+          r.device !== thisDevice,
+      ),
+  );
+  useEffect(() => {
+    if (!hasRemoteTimer) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [hasRemoteTimer]);
 
   // Remember timers that have rung, also while the routine is hidden
   useEffect(() => {
     if (!progress) return;
-    const rung = newlyRung(progress, timers);
+    const rung = newlyRung(progress, timers, now, thisDevice);
     if (rung.length > 0) setProgress({ ...progress, rung: [...(progress.rung ?? []), ...rung] });
-  });
+  }, [progress, timers, now, thisDevice, setProgress]);
 
   const stepCount = (r: Routine) => {
     const { length } = visibleRoutine(r, on).steps;

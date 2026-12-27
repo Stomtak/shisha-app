@@ -1,5 +1,7 @@
 import { MAX_SESSION_MINUTES } from './runningSession';
 import type {
+  ActiveTimer,
+  ActiveTimersState,
   Feature,
   PhotoMark,
   AppSettings,
@@ -11,6 +13,7 @@ import type {
   Packing,
   Routine,
   RoutineAction,
+  RoutineState,
   RoutineStep,
   SessionItem,
   ShishaData,
@@ -25,6 +28,7 @@ import { mergeRatingHistory, mergeVersions, withRatingHistory, withVersion } fro
 import { searchKey } from './searchKey';
 import { findMatchingTobacco } from './stash';
 import { cleanParts, mergeGrams } from './gramsSync';
+import { repairProgress } from './routine';
 import { mergeSettings } from './settingsMerge';
 import { createDefaultRoutines, createDefaultSettings, createDefaultTimerPresets, createInitialData, UNTOUCHED, createSampleMixes, createSampleTobaccos } from './seed';
 
@@ -267,10 +271,72 @@ const repairSession = (s: SmokeSession): SmokeSession => ({
   updatedAt: textOr(s.updatedAt, UNKNOWN_DATE),
 });
 
+function repairRoutineState(v: unknown): RoutineState | undefined {
+  if (!isRecord(v) || typeof v.updatedAt !== 'string' || !v.updatedAt) return undefined;
+  return {
+    progress: v.progress ? repairProgress(v.progress) : null,
+    updatedAt: v.updatedAt,
+  };
+}
+
+function mergeRoutineState(local?: RoutineState, remote?: RoutineState): RoutineState | undefined {
+  if (!local) return remote;
+  if (!remote) return local;
+  return remote.updatedAt > local.updatedAt ? remote : local;
+}
+
+const VALID_TIMER_STATUS = new Set(['running', 'paused', 'ringing']);
+
+function repairActiveTimer(raw: unknown): ActiveTimer | null {
+  if (!isRecord(raw) || typeof raw.id !== 'string' || !isRecord(raw.step) || typeof raw.step.label !== 'string') {
+    return null;
+  }
+  const status = typeof raw.status === 'string' && VALID_TIMER_STATUS.has(raw.status)
+    ? (raw.status as ActiveTimer['status'])
+    : 'paused';
+  const durationSeconds = Math.max(5, Math.round(Number(raw.durationSeconds) || 60));
+  const remainingSeconds = Math.max(0, Math.round(Number(raw.remainingSeconds) || 0));
+  const endsAt = typeof raw.endsAt === 'number' && Number.isFinite(raw.endsAt) ? raw.endsAt : null;
+  const finishedAt = typeof raw.finishedAt === 'number' && Number.isFinite(raw.finishedAt) ? raw.finishedAt : null;
+  const { undo: _undo, ...rest } = raw as unknown as ActiveTimer;
+  return {
+    ...rest,
+    chain: Array.isArray(raw.chain) ? (raw.chain as TimerStep[]) : undefined,
+    durationSeconds,
+    remainingSeconds,
+    endsAt,
+    finishedAt,
+    status,
+    round: Math.max(1, Math.round(Number(raw.round) || 1)),
+    spawnedBranches: Boolean(raw.spawnedBranches),
+  };
+}
+
+function repairActiveTimersState(v: unknown): ActiveTimersState | undefined {
+  if (!isRecord(v) || typeof v.updatedAt !== 'string' || !v.updatedAt || !Array.isArray(v.timers)) {
+    return undefined;
+  }
+  return {
+    timers: v.timers.map(repairActiveTimer).filter((t): t is ActiveTimer => t !== null),
+    updatedAt: v.updatedAt,
+  };
+}
+
+function mergeActiveTimersState(
+  local?: ActiveTimersState,
+  remote?: ActiveTimersState,
+): ActiveTimersState | undefined {
+  if (!local) return remote;
+  if (!remote) return local;
+  return remote.updatedAt > local.updatedAt ? remote : local;
+}
+
 export function normalizeData(raw: Partial<ShishaData>): ShishaData {
   const input: Partial<ShishaData> = isRecord(raw) ? raw : {};
   const defaultSettings = createDefaultSettings();
   const presets = recordsIn<TimerPreset>(input.timerPresets);
+  const routineState = repairRoutineState(input.routineState);
+  const activeTimersState = repairActiveTimersState(input.activeTimersState);
   return {
     schemaVersion: 1,
     exportedAt: input.exportedAt,
@@ -289,6 +355,8 @@ export function normalizeData(raw: Partial<ShishaData>): ShishaData {
             repairRoutine(r),
         )
       : createDefaultRoutines(),
+    ...(routineState ? { routineState } : {}),
+    ...(activeTimersState ? { activeTimersState } : {}),
     settings: {
       ...defaultSettings,
       ...knownSettings(input.settings),
@@ -387,6 +455,17 @@ export function mergeShishaData(local: ShishaData, remote: ShishaData): ShishaDa
     ),
     sessions: mergeEntitiesById<SmokeSession>(local.sessions, normalizedRemote.sessions),
     routines: mergeEntitiesById<Routine>(local.routines, normalizedRemote.routines),
+    ...(() => {
+      const routineState = mergeRoutineState(local.routineState, normalizedRemote.routineState);
+      const activeTimersState = mergeActiveTimersState(
+        local.activeTimersState,
+        normalizedRemote.activeTimersState,
+      );
+      return {
+        ...(routineState ? { routineState } : {}),
+        ...(activeTimersState ? { activeTimersState } : {}),
+      };
+    })(),
     settings: {
       // Settings an older version doesn't know are missing there and keep the local value
       ...mergeSettings(local.settings, remoteSettings),

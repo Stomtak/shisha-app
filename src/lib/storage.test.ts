@@ -243,4 +243,41 @@ describe('import', () => {
     applyImportBundle(diary({ tobaccos: many }), bundle(many), 'merge-overwrite');
     expect(performance.now() - start).toBeLessThan(2000);
   });
+
+  it('syncs routineState and activeTimersState by newest updatedAt including clears', () => {
+    const now = Date.now();
+    const t1 = '2026-12-27T04:00:00.000Z';
+    const t2 = '2026-12-27T04:05:00.000Z';
+    const activeTimer = {
+      id: 'timer-1',
+      step: { id: 's1', label: 'Ash Coals', durationSeconds: 900, loop: true },
+      durationSeconds: 900,
+      remainingSeconds: 600,
+      endsAt: now + 600_000,
+      status: 'running' as const,
+      round: 1,
+      spawnedBranches: false,
+    };
+    const devA = diary({
+      routineState: {
+        progress: { routineId: 'r1', done: ['s1'], skipped: [], startedAt: now },
+        updatedAt: t1,
+      },
+      activeTimersState: { timers: [activeTimer], updatedAt: t1 },
+    });
+    // Device B finished the routine and marked the timer Done at t2
+    const devB = diary({
+      routineState: { progress: null, updatedAt: t2 },
+      activeTimersState: { timers: [], updatedAt: t2 },
+    });
+
+    const merged = mergeShishaData(devA, devB);
+    expect(merged.routineState).toEqual({ progress: null, updatedAt: t2 });
+    expect(merged.activeTimersState).toEqual({ timers: [], updatedAt: t2 });
+
+    // Reverse order: newer local state wins over older remote
+    const mergedReverse = mergeShishaData(devB, devA);
+    expect(mergedReverse.routineState).toEqual({ progress: null, updatedAt: t2 });
+    expect(mergedReverse.activeTimersState).toEqual({ timers: [], updatedAt: t2 });
+  });
 });

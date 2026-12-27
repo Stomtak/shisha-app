@@ -2,6 +2,14 @@
 
 What changed in each version of [Shisha Diary](https://tabak.stotak.cz). The version you are using is at the bottom of the sidebar, on a phone at the bottom of Settings.
 
+## 0.4.2
+
+*27 December 2026*
+
+- Sync in-progress routine state across devices, including step completions, packed bowls and waiting timers.
+- Sync active timers across devices: starting, adjusting, stopping or marking a timer Done updates your other devices automatically.
+- Keep Google Drive sign-in saved across tab closes and reloads until Google's ~1 hour token expires, with sign-in status and a Sign out button in Sync & Share.
+
 ## 0.4.1
 
 *27 December 2026*

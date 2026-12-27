@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type {
+  ActiveTimer,
   PhotoMark,
   SmokeSession,
   AppSettings,
@@ -7,12 +8,14 @@ import type {
   ImportStrategy,
   Mix,
   Routine,
+  RoutineProgress,
   ShishaData,
   TimerPreset,
   Tobacco,
 } from '../types/shisha';
 import { clearPhotos, notePhotoEdit, photoEdits, preparePhotos, storePhoto } from '../lib/blobStore';
 import { deviceId, stampGrams } from '../lib/gramsSync';
+import { loadProgress, saveProgress } from '../lib/routine';
 import { touchSettings } from '../lib/settingsMerge';
 import { duelResult } from '../lib/duels';
 import { withRatingHistory, withVersion } from '../lib/history';
@@ -20,6 +23,7 @@ import { createInitialData, UNTOUCHED } from '../lib/seed';
 import { removeSession, saveSession, type SessionInput } from '../lib/sessions';
 import { applyImportBundle, loadLocalData, mergeShishaData, saveLocalData } from '../lib/storage';
 import { runCloudSync } from '../lib/sync/engine';
+import { builtInClientId, googleTokenRemainingMs } from '../lib/sync/gdrive';
 import { photosInFile, readPhotos, syncPhotos } from '../lib/sync/photos';
 import { isLocalFileSyncSupported } from '../lib/sync/localfile';
 import type { SyncStatus } from '../lib/sync/types';
@@ -61,6 +65,8 @@ interface ShishaContextValue {
   deleteSession: (id: string) => void;
   upsertRoutine: (input: Pick<Routine, 'name' | 'steps'> & { id?: string }) => void;
   deleteRoutine: (id: string) => void;
+  setRoutineProgress: (progress: RoutineProgress | null) => void;
+  setActiveTimersState: (timers: ActiveTimer[], updatedAt?: string) => void;
   updateSettings: (patch: Partial<AppSettings>) => void;
   importBundle: (
     bundle: ExportBundle,
@@ -90,7 +96,21 @@ export function useShishaStoreState(): ShishaContextValue {
     let active = true;
     loadLocalData().then((stored) => {
       if (!active) return;
-      setData(stored);
+      // Migrate any legacy local-only routine progress into synced ShishaData
+      let initial = stored;
+      if (!stored.routineState) {
+        const legacy = loadProgress();
+        if (legacy) {
+          initial = {
+            ...stored,
+            routineState: { progress: legacy, updatedAt: new Date(legacy.startedAt).toISOString() },
+          };
+          void saveLocalData(initial);
+        }
+      } else {
+        saveProgress(stored.routineState.progress);
+      }
+      setData(initial);
       setLoaded(true);
       // Photos stay after a delete so that Undo can bring them back, and go on the next start
       for (const t of stored.tobaccos) {
@@ -120,6 +140,7 @@ export function useShishaStoreState(): ShishaContextValue {
           onMerged: (merged) =>
             setData((prev) => {
               const next = mergeShishaData(prev, merged);
+              saveProgress(next.routineState?.progress ?? null);
               void saveLocalData(next);
               return next;
             }),
@@ -565,8 +586,78 @@ export function useShishaStoreState(): ShishaContextValue {
     [commit],
   );
 
+  const setRoutineProgress = useCallback(
+    (progress: RoutineProgress | null) => {
+      saveProgress(progress);
+      const updatedAt = new Date().toISOString();
+      commit((prev) => ({
+        ...prev,
+        routineState: { progress, updatedAt },
+      }));
+    },
+    [commit],
+  );
+
+  const setActiveTimersState = useCallback(
+    (timers: ActiveTimer[], updatedAt = new Date().toISOString()) => {
+      const stripped = timers.map(({ undo: _undo, ...t }) => t);
+      commit((prev) => ({
+        ...prev,
+        activeTimersState: { timers: stripped, updatedAt },
+      }));
+    },
+    [commit],
+  );
+
+  // Pull live timer/routine updates from other devices while a session, timer, or routine is active
+  const hasLiveActivity = Boolean(
+    data.routineState?.progress ||
+      (data.activeTimersState?.timers.length ?? 0) > 0 ||
+      data.sessions.some((s) => !s.deleted && s.running),
+  );
+  useEffect(() => {
+    if (!loaded) return;
+    const { autoSyncEnabled, syncProvider, gdrive } = data.settings;
+    if (!autoSyncEnabled || syncProvider === 'none') return;
+    if (syncProvider === 'localfile' && !isLocalFileSyncSupported()) return;
+
+    const canBackgroundSync = () => {
+      if (document.visibilityState !== 'visible') return false;
+      if (syncProvider === 'gdrive') {
+        const clientId = gdrive?.clientId.trim() || builtInClientId();
+        return googleTokenRemainingMs(clientId) > 0;
+      }
+      return true;
+    };
+
+    const pullQuietly = () => {
+      if (canBackgroundSync()) void syncNow(false);
+    };
+
+    const onVis = () => {
+      if (document.visibilityState === 'visible') pullQuietly();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('focus', pullQuietly);
+
+    const pollId = hasLiveActivity ? window.setInterval(pullQuietly, 15_000) : null;
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('focus', pullQuietly);
+      if (pollId !== null) window.clearInterval(pollId);
+    };
+  }, [
+    loaded,
+    hasLiveActivity,
+    data.settings.autoSyncEnabled,
+    data.settings.syncProvider,
+    data.settings.gdrive?.clientId,
+    syncNow,
+  ]);
+
   const resetData = useCallback(
     (withSamples: boolean) => {
+      saveProgress(null);
       commit(() => createInitialData(withSamples));
       void clearPhotos().catch(() => undefined);
     },
@@ -595,6 +686,8 @@ export function useShishaStoreState(): ShishaContextValue {
     deleteSession,
     upsertRoutine,
     deleteRoutine,
+    setRoutineProgress,
+    setActiveTimersState,
     updateSettings,
     importBundle,
     syncNow,

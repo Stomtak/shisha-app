@@ -147,4 +147,28 @@ describe('steps that wait', () => {
     for (let s = currentStep(routine, p); s; s = currentStep(routine, p)) { order.push(s.id); p = finishStep(p, s.id, 'done'); }
     expect(order).toEqual(routine.steps.map((s) => s.id));
   });
+
+  it('waits on a timer started on another synced device using endsAt until it expires', () => {
+    const t0 = 1_700_000_000_000;
+    const coalsStep = routine.steps.find((s) => s.waitFor?.some((w) => w.until === 'timer'))!;
+    const timerStepId = coalsStep.waitFor!.find((w) => w.until === 'timer')!.stepId;
+    const started = {
+      ...finishStep(startRoutine(routine, t0), timerStepId, 'done'),
+      runs: {
+        [timerStepId]: {
+          run: 'remote-run',
+          first: 'step-heat-17',
+          endsAt: t0 + 120_000,
+          device: 'phone-1',
+        },
+      },
+    };
+    // On desktop ('pc-1') with no local timers yet: still waits 90s instead of unlocking early
+    const blocksMid = blocksOf(coalsStep, routine, started, [], t0 + 30_000, 'pc-1');
+    expect(blocksMid.some((b) => b.step.id === timerStepId && b.seconds === 90)).toBe(true);
+    expect(newlyRung(started, [], t0 + 30_000, 'pc-1')).toEqual([]);
+
+    // Once endsAt passes, it unlocks cleanly
+    expect(newlyRung(started, [], t0 + 125_000, 'pc-1')).toEqual([timerStepId]);
+  });
 });

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { builtInClientId, cleanClientId, clearGoogleToken, GoogleDriveSyncProvider, requestGoogleAccessToken } from './gdrive';
+import { builtInClientId, cleanClientId, clearGoogleToken, GoogleDriveSyncProvider, googleTokenRemainingMs, requestGoogleAccessToken } from './gdrive';
 
 type Config = {
   callback: (r: { access_token?: string; expires_in?: number; error?: string }) => void;
@@ -70,6 +70,31 @@ describe('Google sign-in', () => {
     await expect(drive.pull()).rejects.toThrow(/Drive API is enabled/);
     await expect(drive.pull()).rejects.toThrow(/Drive API is enabled/);
     expect(opened).toHaveBeenCalledTimes(2);
+  });
+
+  it('persists the token in localStorage across tab reloads and clears it on sign out', async () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, v),
+      removeItem: (k: string) => store.delete(k),
+    });
+    google((c) => c.callback({ access_token: 'saved-tok', expires_in: 3600 }));
+    await expect(requestGoogleAccessToken(ID, true)).resolves.toBe('saved-tok');
+    expect(store.size).toBe(1);
+    expect(googleTokenRemainingMs(ID)).toBeGreaterThan(3500_000);
+
+    // Simulate a new tab by reading the same localStorage without reopening Google's window
+    const savedRaw = [...store.entries()];
+    clearGoogleToken();
+    for (const [k, v] of savedRaw) store.set(k, v);
+    await expect(requestGoogleAccessToken(ID, false)).resolves.toBe('saved-tok');
+    expect(opened).toHaveBeenCalledTimes(1);
+
+    // Sign out removes persisted token
+    clearGoogleToken();
+    expect(store.size).toBe(0);
+    expect(googleTokenRemainingMs(ID)).toBe(0);
   });
 });
 

@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft, Check, CheckCircle2, Circle, Dices, Edit3, Flame, Lock, Play, SkipForward } from 'lucide-react';
+import { deviceId } from '../lib/gramsSync';
 import {
   blocksOf,
   currentStep,
@@ -56,10 +57,26 @@ export function RoutineRunner({
   const { timers, startFromPreset } = useTimers();
   const sessionsOn = useFeatures().sessions;
   const [open, setOpen] = useState<'gamba' | 'session' | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const thisDevice = deviceId();
 
-  const step = currentStep(routine, progress, timers);
+  const hasRemoteTimer = Object.entries(progress.runs ?? {}).some(
+    ([id, r]) =>
+      !progress.rung?.includes(id) &&
+      r.endsAt &&
+      r.endsAt > nowMs &&
+      r.device &&
+      r.device !== thisDevice,
+  );
+  useEffect(() => {
+    if (!hasRemoteTimer) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [hasRemoteTimer]);
+
+  const step = currentStep(routine, progress, timers, nowMs, thisDevice);
   const left = openSteps(routine, progress);
-  const waiting = step ? undefined : nextUp(routine, progress, timers)?.step;
+  const waiting = step ? undefined : nextUp(routine, progress, timers, nowMs, thisDevice)?.step;
   const handledCount = routine.steps.length - left.length;
   const before = previousStep(routine, progress);
   const finish = (how: 'done' | 'skipped' = 'done') => {
@@ -145,7 +162,7 @@ export function RoutineRunner({
                   Next: <span className="font-semibold text-zinc-100">{waiting.label}</span>
                 </p>
                 <ul className="mt-2 space-y-1">
-                  {blocksOf(waiting, routine, progress, timers).map((b) => (
+                  {blocksOf(waiting, routine, progress, timers, nowMs, thisDevice).map((b) => (
                     <li key={b.step.id} className="text-sm text-amber-300">
                       <Lock className="mr-1.5 inline h-3.5 w-3.5" />
                       {blockText(b)}
@@ -181,10 +198,21 @@ export function RoutineRunner({
                 onClick={() =>
                   onceOnly(() => {
                     const run = startFromPreset(preset);
+                    const firstStep = preset.steps[0];
                     const next = finishStep(progress, step.id, 'done');
                     onProgress({
                       ...next,
-                      runs: { ...next.runs, [step.id]: { run, first: preset.steps[0]?.id } },
+                      runs: {
+                        ...next.runs,
+                        [step.id]: {
+                          run,
+                          first: firstStep?.id,
+                          endsAt: firstStep
+                            ? Date.now() + Math.max(5, Math.round(firstStep.durationSeconds)) * 1000
+                            : undefined,
+                          device: thisDevice,
+                        },
+                      },
                     });
                   })
                 }
@@ -269,7 +297,7 @@ export function RoutineRunner({
             const skipped = progress.skipped.includes(s.id);
             const now = s === step;
             const open = !done && !skipped;
-            const blocks = open ? blocksOf(s, routine, progress, timers) : [];
+            const blocks = open ? blocksOf(s, routine, progress, timers, nowMs, thisDevice) : [];
             const locked = blocks.length > 0;
             return (
               <li key={s.id} aria-current={now ? 'step' : undefined} className="flex items-start gap-1">
