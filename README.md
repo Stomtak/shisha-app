@@ -12,6 +12,8 @@ Offline-first, zero-backend PWA for tracking hookah tobaccos, mix recipes, coal 
   - **Grams mode**: track remaining grams per tobacco with quick `-15g` / `+25g` buttons and low-stock threshold.
 - **Brand and flavor suggestions**: a built-in list fills in brand, line, leaf type and tags while you type. It is a plain file, [`src/data/tobaccos.json`](src/data/tobaccos.json), so adding a missing flavor is a one-line edit.
 - **Age check**: asks visitors whether they are 18+ and remembers the answer in one cookie, `shisha_is_adult`.
+- **Prepare a hookah**: a routine on the home screen leads you step by step, with a checklist, timers and a spin of what to smoke. Every step can be changed.
+- **Sessions**: log a mix or tobacco with your own bowl and packing. Takes the grams out of your stash and can start a timer.
 - **Taste**: your rating spread, best brands, favourite flavors, tobaccos still waiting for a rating, and how closely your ratings match your friends'.
 - **What should I smoke?**: spin a reel of everything in your stash. Higher ratings have better odds.
 - **Grams per ingredient**: enter your bowl size on a mix and see how much of each tobacco to weigh.
@@ -23,6 +25,10 @@ Offline-first, zero-backend PWA for tracking hookah tobaccos, mix recipes, coal 
 - **Portable Export & Friend Ratings**: export tobaccos/mixes as JSON and import friends' diaries either as friend ratings (keeping your own scores) or merged into your list.
 - **Zero-Backend Cloud Auto-Sync**: Nextcloud / WebDAV, Google Drive (`drive.appdata` via GIS OAuth2), or Local Sync File (File System Access API for Syncthing / Nextcloud desktop / MCP).
 - **MCP Server (`mcp/server.mjs`)**: lets an AI agent inspect your available stash and cook/save new mixes.
+
+## Third-party models
+
+Reading the text on photos of packs uses the PP-OCRv5 mobile models from [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) ([Apache License 2.0](src/assets/ocr/LICENSE)). They run in the browser and photos never leave the device.
 
 ## Development
 

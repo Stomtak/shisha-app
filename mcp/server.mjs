@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -12,8 +13,35 @@ const WEBDAV_PASS = process.env.SHISHA_WEBDAV_PASSWORD || '';
 const WEBDAV_PATH = process.env.SHISHA_WEBDAV_PATH?.trim() || '/ShishaApp/shisha-diary.json';
 const DATA_FILE = resolve(process.env.SHISHA_DATA_FILE || './shisha-diary.json');
 
+/** "Bnpapa" on the pack is "Bananapapa": one key for both names. */
+const ALIASES = new Map(
+  Object.entries(
+    JSON.parse(readFileSync(new URL('../src/data/aliases.json', import.meta.url), 'utf8')),
+  ).flatMap(([brand, pairs]) =>
+    Object.entries(pairs).map(([pack, original]) => [
+      `${nameKey(brand)}::${nameKey(pack)}`,
+      nameKey(original),
+    ]),
+  ),
+);
+
+function nameKey(text) {
+  return String(text ?? '')
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+function flavorKey(brand, flavor) {
+  const id = `${nameKey(brand)}::${nameKey(flavor)}`;
+  return ALIASES.has(id) ? `${nameKey(brand)}::${ALIASES.get(id)}` : id;
+}
+
 function emptyData() {
-  const now = new Date().toISOString();
+  // Old on purpose, so these defaults never win over the user's own settings
+  const now = new Date(0).toISOString();
   return {
     schemaVersion: 1,
     tobaccos: [],
@@ -102,8 +130,7 @@ function isMixMakeable(mix, tobaccos, stashMode) {
       (t) =>
         !t.deleted &&
         ((ing.tobaccoId && t.id === ing.tobaccoId) ||
-          (t.brand.toLowerCase() === String(ing.brand).toLowerCase() &&
-            t.flavor.toLowerCase() === String(ing.flavor).toLowerCase())),
+          flavorKey(t.brand, t.flavor) === flavorKey(ing.brand, ing.flavor)),
     );
     return Boolean(match && isInStash(match, stashMode));
   });
@@ -373,6 +400,7 @@ server.tool(
       ...current,
       inStash: nextInStash,
       grams: nextGrams,
+      ...(nextInStash ? { wishlist: false } : {}),
       updatedAt: new Date().toISOString(),
     };
     await saveData(data);

@@ -1,4 +1,5 @@
-import type { Mix, ShishaData, StashMode, Tobacco } from '../types/shisha';
+import type { Mix, ShishaData, StashMode, SubRatings, Tobacco } from '../types/shisha';
+import { flavorKey } from './aliases';
 import {
   checkMixAvailability,
   findMatchingTobacco,
@@ -38,7 +39,7 @@ const MIXER_TAG = 'mixer';
 
 /**
  * Everything that can be smoked from the stash right now, better rated picks weighing more.
- * Tobaccos tagged "mixer" are not suggested on their own.
+ * Tobaccos tagged "mixer" and wishlist entries are not suggested on their own.
  */
 export function smokeSuggestions(data: ShishaData): Suggestion[] {
   const mode = data.settings.stashMode;
@@ -48,7 +49,7 @@ export function smokeSuggestions(data: ShishaData): Suggestion[] {
       .filter((m) => !m.deleted && checkMixAvailability(m, data.tobaccos, mode).makeable)
       .map((mix): Suggestion => ({ kind: 'mix', mix, weight: weigh(mix.rating) })),
     ...data.tobaccos
-      .filter((t) => isTobaccoInStash(t, mode) && !t.tags.includes(MIXER_TAG))
+      .filter((t) => isTobaccoInStash(t, mode) && !t.wishlist && !t.tags.includes(MIXER_TAG))
       .map((tobacco): Suggestion => ({ kind: 'tobacco', tobacco, weight: weigh(tobacco.rating) })),
   ];
 }
@@ -69,7 +70,7 @@ export interface ShoppingEntry {
   key: string;
   brand: string;
   flavor: string;
-  reason: 'out' | 'low' | 'not-in-diary';
+  reason: 'out' | 'low' | 'wishlist' | 'not-in-diary';
   tobacco?: Tobacco;
   /** Names of mixes that need it */
   usedIn: string[];
@@ -92,7 +93,7 @@ export function buildShoppingList(
       key: t.id,
       brand: t.brand,
       flavor: t.flavor,
-      reason: low ? 'low' : 'out',
+      reason: t.wishlist ? 'wishlist' : low ? 'low' : 'out',
       tobacco: t,
       usedIn: [],
     });
@@ -102,8 +103,7 @@ export function buildShoppingList(
     if (mix.deleted) continue;
     for (const ing of mix.ingredients) {
       const match = findMatchingTobacco(ing, data.tobaccos);
-      const key =
-        match?.id ?? `${ing.brand.trim().toLowerCase()}::${ing.flavor.trim().toLowerCase()}`;
+      const key = match?.id ?? flavorKey(ing.brand, ing.flavor);
       let entry = entries.get(key);
       if (!entry) {
         if (match) continue; // well stocked
@@ -116,9 +116,10 @@ export function buildShoppingList(
 
   return [...entries.values()]
     .filter((e) => {
-      // Don't tell people to rebuy something they disliked, unless a mix needs it
-      const rating = e.tobacco?.rating ?? 0;
-      return e.usedIn.length > 0 || rating === 0 || rating >= MIN_REBUY_RATING;
+      if (e.usedIn.length > 0 || !e.tobacco || e.tobacco.wishlist) return true;
+      const { buyAgain, rating } = e.tobacco;
+      // Without an answer to "buy again?", leave out what they disliked
+      return buyAgain ?? (rating <= 0 || rating >= MIN_REBUY_RATING);
     })
     .sort(
       (a, b) =>
@@ -140,6 +141,25 @@ export interface FriendMatch {
   biggest: { tobacco: Tobacco; theirs: number };
 }
 
+export interface SubRatingAverage {
+  key: keyof SubRatings;
+  average: number;
+  count: number;
+}
+
+const SUB_RATINGS: Array<keyof SubRatings> = ['taste', 'smoke', 'longevity', 'aroma'];
+
+/** Tasted but not rated. Wishlist entries can't be rated yet. */
+export const waitingForRating = (tobaccos: Tobacco[]) =>
+  tobaccos.filter((t) => !t.deleted && !t.wishlist && !(t.rating > 0));
+
+/** Rating for a card dragged `dx` px sideways: 5 in the middle, 0.5 and 10 at `reach` px. */
+export function ratingFromDrag(dx: number, reach: number, step = 0.5): number {
+  const pull = Math.max(-1, Math.min(1, dx / reach));
+  const rating = 5 + pull * (pull < 0 ? 4.5 : 5);
+  return Math.min(10, Math.max(step, Math.round(rating / step) * step));
+}
+
 export interface TasteProfile {
   ratedCount: number;
   averageRating: number | null;
@@ -147,6 +167,8 @@ export interface TasteProfile {
   distribution: number[];
   brands: RatedGroup[];
   flavors: RatedGroup[];
+  /** Only the sub-ratings that were used at least once */
+  subRatings: SubRatingAverage[];
   friends: FriendMatch[];
   unrated: Tobacco[];
 }
@@ -169,12 +191,18 @@ function rankGroups(pairs: Array<[string, number]>, overall: number, limit: numb
 }
 
 export function computeTasteProfile(tobaccos: Tobacco[]): TasteProfile {
-  const active = tobaccos.filter((t) => !t.deleted);
+  const active = tobaccos.filter((t) => !t.deleted && !t.wishlist);
   const rated = active.filter((t) => t.rating > 0);
   const average = rated.length > 0 ? rated.reduce((s, t) => s + t.rating, 0) / rated.length : 0;
 
   const distribution = Array.from({ length: 10 }, () => 0);
   for (const t of rated) distribution[Math.min(10, Math.ceil(t.rating)) - 1] += 1;
+
+  const subRatings = SUB_RATINGS.flatMap((key): SubRatingAverage[] => {
+    const values = active.map((t) => t.subRatings?.[key] ?? 0).filter((v) => v > 0);
+    if (values.length === 0) return [];
+    return [{ key, average: values.reduce((s, v) => s + v, 0) / values.length, count: values.length }];
+  });
 
   const byFriend = new Map<string, Array<{ tobacco: Tobacco; theirs: number }>>();
   for (const tobacco of rated) {
@@ -209,7 +237,8 @@ export function computeTasteProfile(tobaccos: Tobacco[]): TasteProfile {
       average,
       8,
     ),
+    subRatings,
     friends,
-    unrated: active.filter((t) => t.rating <= 0),
+    unrated: waitingForRating(tobaccos),
   };
 }

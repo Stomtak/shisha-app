@@ -1,13 +1,20 @@
-import { Component, useState, type ErrorInfo, type ReactNode } from 'react';
+import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from 'react';
 import { CatalogView } from './components/CatalogView';
 import { Layout, type NavTab } from './components/Layout';
 import { MixesView } from './components/MixesView';
+import { QuickRateModal } from './components/QuickRateModal';
 import { RatingsView } from './components/RatingsView';
+import { SessionModal } from './components/SessionModal';
+import { SessionsView } from './components/SessionsView';
 import { SettingsView } from './components/SettingsView';
+import { SharedTimerModal } from './components/SharedTimerModal';
 import { SyncExportView } from './components/SyncExportView';
 import { TimersView } from './components/TimersView';
 import { TobaccosView } from './components/TobaccosView';
+import { UndoToast } from './components/UndoToast';
+import { UnratedReminder } from './components/UnratedReminder';
 import { alarmEngine } from './lib/alarm';
+import { closeSessionForm, useSessionForm } from './lib/sessionForm';
 import { ShishaContext, useShishaStoreState } from './store/useShishaStore';
 import { TimerProvider } from './store/useTimerStore';
 
@@ -52,6 +59,17 @@ class AppErrorBoundary extends Component<
 export function App() {
   const store = useShishaStoreState();
   const [tab, setTab] = useState<NavTab>('all');
+  const [quickRating, setQuickRating] = useState(false);
+  const sessionStart = useSessionForm();
+
+  // The routine lives on the first tab, which handles the shortcut itself once it is shown
+  useEffect(() => {
+    const check = () => {
+      if (window.location.hash === '#prepare') setTab('all');
+    };
+    window.addEventListener('hashchange', check);
+    return () => window.removeEventListener('hashchange', check);
+  }, []);
 
   if (!store.loaded) {
     return (
@@ -66,14 +84,20 @@ export function App() {
       <ShishaContext.Provider value={store}>
         <TimerProvider>
           <Layout activeTab={tab} onTabChange={setTab}>
+            {tab !== 'ratings' && <UnratedReminder onRate={() => setQuickRating(true)} />}
             {tab === 'all' && <CatalogView />}
             {tab === 'tobaccos' && <TobaccosView />}
             {tab === 'mixes' && <MixesView />}
             {tab === 'ratings' && <RatingsView />}
+            {tab === 'sessions' && <SessionsView />}
             {tab === 'timers' && <TimersView />}
             {tab === 'sync' && <SyncExportView />}
             {tab === 'settings' && <SettingsView />}
           </Layout>
+          {quickRating && <QuickRateModal onClose={() => setQuickRating(false)} />}
+          {sessionStart && <SessionModal {...sessionStart} onClose={closeSessionForm} />}
+          <SharedTimerModal />
+          <UndoToast />
         </TimerProvider>
       </ShishaContext.Provider>
     </AppErrorBoundary>

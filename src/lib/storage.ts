@@ -1,20 +1,36 @@
 import type {
+  AppSettings,
   ExportBundle,
   ImportStrategy,
+  LeafType,
   Mix,
+  MixIngredient,
+  Packing,
+  Routine,
+  RoutineAction,
+  RoutineStep,
+  SessionItem,
   ShishaData,
+  SmokeSession,
+  SubRatings,
   TimerPreset,
   TimerStep,
   Tobacco,
 } from '../types/shisha';
-import { createDefaultSettings, createDefaultTimerPresets, createInitialData } from './seed';
+import { flavorKey } from './aliases';
+import { mergeRatingHistory, mergeVersions, withRatingHistory, withVersion } from './history';
+import { searchKey } from './searchKey';
+import { findMatchingTobacco } from './stash';
+import { cleanParts, mergeGrams } from './gramsSync';
+import { mergeSettings } from './settingsMerge';
+import { createDefaultRoutines, createDefaultSettings, createDefaultTimerPresets, createInitialData, UNTOUCHED, createSampleMixes, createSampleTobaccos } from './seed';
 
 const DB_NAME = 'shisha-diary-db';
-const STORE_NAME = 'state';
+export const STORE_NAME = 'state';
 const DATA_KEY = 'shisha-data-v1';
 const LS_KEY = 'shisha-diary-data-v1';
 
-function openDb(): Promise<IDBDatabase> {
+export function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, 1);
     req.onupgradeneeded = () => {
@@ -126,21 +142,125 @@ export function normalizeTimerPresets(rawPresets: TimerPreset[]): TimerPreset[] 
   });
 }
 
-export function normalizeData(input: Partial<ShishaData>): ShishaData {
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+const textOr = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
+const numberIn = (v: unknown, min: number, max: number): number | undefined =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : undefined;
+const textsIn = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim() !== '') : [];
+
+/** Records that can be merged and shown. One broken entry must not take the whole diary down. */
+const recordsIn = <T extends { id: string }>(list: unknown): T[] =>
+  Array.isArray(list) ? list.filter((x) => isRecord(x) && typeof x.id === 'string') : [];
+
+/** Lists the app loops over. Anything else under these names is dropped. */
+function withoutBrokenLists<T extends object>(record: T, keys: Array<keyof T>): T {
+  const fixed = { ...record };
+  for (const key of keys) if (!Array.isArray(fixed[key])) delete fixed[key];
+  return fixed;
+}
+
+function repairTobacco(t: Tobacco): Tobacco {
+  const fixed: Tobacco = {
+    ...withoutBrokenLists(t, ['ratingHistory', 'friendRatings', 'barcodes']),
+    brand: textOr(t.brand),
+    flavor: textOr(t.flavor),
+    notes: textOr(t.notes),
+    tags: textsIn(t.tags),
+    rating: numberIn(t.rating, 0, 10) ?? 0,
+    grams: numberIn(t.grams, 0, Number.MAX_SAFE_INTEGER) ?? 0,
+    inStash: Boolean(t.inStash),
+    ...(t.gramsParts ? { gramsParts: cleanParts(t.gramsParts) } : {}),
+  };
+  // Older versions and the AI tools can stock or rate a wish without knowing it is one
+  if (fixed.wishlist && (fixed.inStash || fixed.grams > 0 || fixed.rating > 0)) {
+    delete fixed.wishlist;
+  }
+  return fixed;
+}
+
+const repairIngredients = (list: unknown): MixIngredient[] =>
+  (Array.isArray(list) ? list : []).filter(isRecord).map((i) => ({
+    ...i,
+    brand: textOr(i.brand),
+    flavor: textOr(i.flavor),
+    percentage: numberIn(i.percentage, 0, 100) ?? 0,
+  }));
+
+const repairMix = (m: Mix): Mix => ({
+  ...withoutBrokenLists(m, ['versions', 'friendRatings']),
+  name: textOr(m.name),
+  notes: textOr(m.notes),
+  tags: textsIn(m.tags),
+  rating: numberIn(m.rating, 0, 10) ?? 0,
+  ingredients: repairIngredients(m.ingredients),
+});
+
+/** Leaves out what is missing, so it can't replace a default or a local value. */
+const knownSettings = (settings: unknown): Partial<AppSettings> =>
+  isRecord(settings)
+    ? Object.fromEntries(Object.entries(settings).filter(([, v]) => v !== undefined && v !== null))
+    : {};
+
+const ACTIONS: RoutineAction[] = ['check', 'timer', 'gamba', 'pack', 'session'];
+
+const repairRoutine = (r: Routine): Routine => ({
+  ...r,
+  name: textOr(r.name, 'Routine'),
+  steps: recordsIn<RoutineStep>(r.steps).map((s) => ({
+    ...s,
+    label: textOr(s.label),
+    action: ACTIONS.includes(s.action) ? s.action : 'check',
+  })),
+  updatedAt: textOr(r.updatedAt),
+});
+
+/** For records that lost their dates */
+const UNKNOWN_DATE = new Date(0).toISOString();
+
+const repairSession = (s: SmokeSession): SmokeSession => ({
+  ...s,
+  smokedAt: Number.isFinite(Date.parse(s.smokedAt)) ? s.smokedAt : textOr(s.createdAt, UNKNOWN_DATE),
+  title: textOr(s.title, 'Session'),
+  items: (Array.isArray(s.items) ? s.items : []).filter(isRecord).map((i) => ({
+    ...(i as unknown as SessionItem),
+    brand: textOr(i.brand),
+    flavor: textOr(i.flavor),
+    grams: Math.max(0, Number(i.grams) || 0),
+    deductedGrams: Math.max(0, Number(i.deductedGrams) || 0),
+  })),
+  rating: Math.min(10, Math.max(0, Number(s.rating) || 0)),
+  notes: textOr(s.notes),
+  createdAt: textOr(s.createdAt, UNKNOWN_DATE),
+  updatedAt: textOr(s.updatedAt, UNKNOWN_DATE),
+});
+
+export function normalizeData(raw: Partial<ShishaData>): ShishaData {
+  const input: Partial<ShishaData> = isRecord(raw) ? raw : {};
   const defaultSettings = createDefaultSettings();
+  const presets = recordsIn<TimerPreset>(input.timerPresets);
   return {
     schemaVersion: 1,
     exportedAt: input.exportedAt,
     exportedBy: input.exportedBy,
-    tobaccos: Array.isArray(input.tobaccos) ? input.tobaccos : [],
-    mixes: Array.isArray(input.mixes) ? input.mixes : [],
+    tobaccos: recordsIn<Tobacco>(input.tobaccos).map(repairTobacco),
+    mixes: recordsIn<Mix>(input.mixes).map(repairMix),
     timerPresets:
-      Array.isArray(input.timerPresets) && input.timerPresets.length > 0
-        ? normalizeTimerPresets(input.timerPresets)
-        : createDefaultTimerPresets(),
+      presets.length > 0 ? normalizeTimerPresets(presets) : createDefaultTimerPresets(),
+    sessions: recordsIn<SmokeSession>(input.sessions).map(repairSession),
+    // Missing in data from older versions. Deleted ones stay in the list, so they don't come back.
+    routines: Array.isArray(input.routines)
+      ? recordsIn<Routine>(input.routines).map(
+          (r) =>
+            // One that was never edited follows the current default
+            (r.updatedAt === UNTOUCHED && createDefaultRoutines().find((d) => d.id === r.id)) ||
+            repairRoutine(r),
+        )
+      : createDefaultRoutines(),
     settings: {
       ...defaultSettings,
-      ...(input.settings ?? {}),
+      ...knownSettings(input.settings),
       webdav: {
         ...defaultSettings.webdav!,
         ...(input.settings?.webdav ?? {}),
@@ -153,9 +273,31 @@ export function normalizeData(input: Partial<ShishaData>): ShishaData {
   };
 }
 
+/**
+ * The newer record wins as a whole, but duels, rating history and mix versions only ever grow.
+ * A device that never saw them (or still runs an older version) must not wipe them.
+ */
+function keepTobaccoHistory(winner: Tobacco, other: Tobacco): Tobacco {
+  const next = { ...winner };
+  if (other.ratingHistory) {
+    next.ratingHistory = mergeRatingHistory(other.ratingHistory, winner.ratingHistory ?? []);
+  }
+  if ((other.duelCount ?? 0) > (winner.duelCount ?? 0)) {
+    next.duelCount = other.duelCount;
+    next.duelScore = other.duelScore;
+  }
+  return mergeGrams(next, other);
+}
+
+const keepMixVersions = (winner: Mix, other: Mix): Mix =>
+  other.versions
+    ? { ...winner, versions: mergeVersions(other.versions, winner.versions ?? []) }
+    : winner;
+
 function mergeEntitiesById<T extends { id: string; updatedAt: string }>(
   local: T[],
   remote: T[],
+  keep: (winner: T, other: T) => T = (winner) => winner,
 ): T[] {
   const map = new Map<string, T>();
   for (const item of local) {
@@ -163,9 +305,9 @@ function mergeEntitiesById<T extends { id: string; updatedAt: string }>(
   }
   for (const item of remote) {
     const existing = map.get(item.id);
-    if (!existing || item.updatedAt > existing.updatedAt) {
-      map.set(item.id, item);
-    }
+    if (!existing) map.set(item.id, item);
+    else if (item.updatedAt > existing.updatedAt) map.set(item.id, keep(item, existing));
+    else map.set(item.id, keep(existing, item));
   }
   return Array.from(map.values());
 }
@@ -174,21 +316,45 @@ function mergeEntitiesById<T extends { id: string; updatedAt: string }>(
  * Last-write-wins entity merge for cloud sync between devices.
  * Preserves local-only cloud credentials while merging diary content.
  */
+const SAMPLE_IDS = new Set([...createSampleTobaccos(), ...createSampleMixes()].map((x) => x.id));
+
+/** A new device brings its sample entries along. They don't belong in a diary that already exists. */
+function withoutSamples<T extends { id: string; updatedAt: string }>(local: T[], remote: T[]): T[] {
+  return local.filter(
+    (x) =>
+      x.updatedAt !== UNTOUCHED || !SAMPLE_IDS.has(x.id) || remote.some((other) => other.id === x.id),
+  );
+}
+
 export function mergeShishaData(local: ShishaData, remote: ShishaData): ShishaData {
   const normalizedRemote = normalizeData(remote);
-  const remoteSettingsNewer =
-    normalizedRemote.settings.updatedAt > local.settings.updatedAt;
+  // From the file itself: defaults filled in just now must not look newer than the user's own
+  const remoteSettings = knownSettings(remote?.settings);
+  const remoteHasPresets = recordsIn<TimerPreset>(remote?.timerPresets).length > 0;
+
+  const joins = normalizedRemote.tobaccos.length + normalizedRemote.mixes.length > 0;
 
   return {
     schemaVersion: 1,
-    tobaccos: mergeEntitiesById<Tobacco>(local.tobaccos, normalizedRemote.tobaccos),
-    mixes: mergeEntitiesById<Mix>(local.mixes, normalizedRemote.mixes),
+    tobaccos: mergeEntitiesById<Tobacco>(
+      joins ? withoutSamples(local.tobaccos, normalizedRemote.tobaccos) : local.tobaccos,
+      normalizedRemote.tobaccos,
+      keepTobaccoHistory,
+    ),
+    mixes: mergeEntitiesById<Mix>(
+      joins ? withoutSamples(local.mixes, normalizedRemote.mixes) : local.mixes,
+      normalizedRemote.mixes,
+      keepMixVersions,
+    ),
     timerPresets: mergeEntitiesById<TimerPreset>(
       local.timerPresets,
-      normalizedRemote.timerPresets,
+      remoteHasPresets ? normalizedRemote.timerPresets : [],
     ),
+    sessions: mergeEntitiesById<SmokeSession>(local.sessions, normalizedRemote.sessions),
+    routines: mergeEntitiesById<Routine>(local.routines, normalizedRemote.routines),
     settings: {
-      ...(remoteSettingsNewer ? normalizedRemote.settings : local.settings),
+      // Settings an older version doesn't know are missing there and keep the local value
+      ...mergeSettings(local.settings, remoteSettings),
       // Never clobber local sync provider credentials from a remote file
       syncProvider: local.settings.syncProvider,
       autoSyncEnabled: local.settings.autoSyncEnabled,
@@ -198,6 +364,24 @@ export function mergeShishaData(local: ShishaData, remote: ShishaData): ShishaDa
   };
 }
 
+/** Prices, dates, pins and duel scores are nobody else's business. */
+function withoutPrivateFields(t: Tobacco): Tobacco {
+  const {
+    ratingHistory: _history,
+    buyAgain: _buyAgain,
+    wishlist: _wishlist,
+    pinned: _pinned,
+    openedAt: _openedAt,
+    packPrice: _packPrice,
+    packGrams: _packGrams,
+    duelScore: _duelScore,
+    duelCount: _duelCount,
+    gramsParts: _gramsParts,
+    ...shared
+  } = t;
+  return shared;
+}
+
 export function buildExportBundle(
   data: ShishaData,
   options: { includeTobaccos: boolean; includeMixes: boolean; includeStash: boolean; author: string },
@@ -205,14 +389,19 @@ export function buildExportBundle(
   const tobaccos = options.includeTobaccos
     ? data.tobaccos
         .filter((t) => !t.deleted)
+        .filter((t) => !t.wishlist)
         .map((t) => ({
-          ...t,
+          ...withoutPrivateFields(t),
           inStash: options.includeStash ? t.inStash : false,
           grams: options.includeStash ? t.grams : 0,
         }))
     : [];
 
-  const mixes = options.includeMixes ? data.mixes.filter((m) => !m.deleted) : [];
+  const mixes = options.includeMixes
+    ? data.mixes
+        .filter((m) => !m.deleted)
+        .map(({ versions: _versions, pinned: _pinned, ...m }) => m)
+    : [];
 
   return {
     schemaVersion: 1,
@@ -224,14 +413,87 @@ export function buildExportBundle(
   };
 }
 
+const LEAF_TYPES: LeafType[] = ['blonde', 'dark', 'herbal', 'other'];
+const PACKINGS: Packing[] = ['mixed', 'layers', 'sections'];
+const oneOf = <T>(list: T[], v: unknown): T | undefined => list.find((x) => x === v);
+const optionalText = (v: unknown): string | undefined => textOr(v).trim() || undefined;
+const tagsIn = (v: unknown): string[] => [
+  ...new Set(textsIn(v).map((tag) => tag.trim().toLowerCase())),
+];
+
+function sharedSubRatings(v: unknown): SubRatings | undefined {
+  if (!isRecord(v)) return undefined;
+  const subs: SubRatings = {};
+  for (const key of ['taste', 'smoke', 'longevity', 'aroma'] as const) {
+    const value = numberIn(v[key], 0, 10);
+    if (value) subs[key] = value;
+  }
+  return Object.keys(subs).length > 0 ? subs : undefined;
+}
+
+/** Takes only what a friend can share out of an imported record. The file may contain anything. */
+function sharedTobacco(v: unknown): Tobacco | null {
+  if (!isRecord(v) || v.deleted) return null;
+  const [brand, flavor] = [textOr(v.brand).trim(), textOr(v.flavor).trim()];
+  if (!brand || !flavor) return null;
+  const barcodes = textsIn(v.barcodes);
+  return {
+    id: textOr(v.id),
+    brand,
+    flavor,
+    line: optionalText(v.line),
+    leafType: oneOf(LEAF_TYPES, v.leafType),
+    rating: numberIn(v.rating, 0, 10) ?? 0,
+    strength: numberIn(v.strength, 1, 5),
+    heatResistance: numberIn(v.heatResistance, 1, 5),
+    tags: tagsIn(v.tags),
+    notes: textOr(v.notes),
+    inStash: v.inStash === true,
+    grams: numberIn(v.grams, 0, Number.MAX_SAFE_INTEGER) ?? 0,
+    subRatings: sharedSubRatings(v.subRatings),
+    barcodes: barcodes.length > 0 ? barcodes : undefined,
+    createdAt: textOr(v.createdAt),
+    updatedAt: textOr(v.updatedAt),
+  };
+}
+
+function sharedMix(v: unknown): Mix | null {
+  if (!isRecord(v) || v.deleted || !Array.isArray(v.ingredients)) return null;
+  const name = textOr(v.name).trim();
+  // Ids are the sender's. Here the ingredients are found by name.
+  const ingredients = repairIngredients(v.ingredients)
+    .map(({ brand, flavor, percentage }) => ({
+      brand: brand.trim(),
+      flavor: flavor.trim(),
+      percentage,
+    }))
+    .filter((i) => i.brand && i.flavor);
+  if (!name || (v.ingredients.length > 0 && ingredients.length === 0)) return null;
+  return {
+    id: textOr(v.id),
+    name,
+    ingredients,
+    rating: numberIn(v.rating, 0, 10) ?? 0,
+    tags: tagsIn(v.tags),
+    notes: textOr(v.notes),
+    bowl: optionalText(v.bowl),
+    pack: optionalText(v.pack),
+    coals: optionalText(v.coals),
+    packing: oneOf(PACKINGS, v.packing),
+    createdBy: optionalText(v.createdBy),
+    createdAt: textOr(v.createdAt),
+    updatedAt: textOr(v.updatedAt),
+  };
+}
+
+const present = <T>(x: T | null): x is T => x !== null;
+
 export function parseImportPayload(raw: string): ExportBundle {
-  const parsed = JSON.parse(raw) as Partial<ExportBundle & ShishaData>;
-  const tobaccos = Array.isArray(parsed.tobaccos)
-    ? parsed.tobaccos.filter((t) => t && !t.deleted && t.brand && t.flavor)
-    : [];
-  const mixes = Array.isArray(parsed.mixes)
-    ? parsed.mixes.filter((m) => m && !m.deleted && m.name && Array.isArray(m.ingredients))
-    : [];
+  const json: unknown = JSON.parse(raw);
+  const parsed = isRecord(json) ? json : {};
+  const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+  const tobaccos = list(parsed.tobaccos).map(sharedTobacco).filter(present);
+  const mixes = list(parsed.mixes).map(sharedMix).filter(present);
 
   if (tobaccos.length === 0 && mixes.length === 0) {
     throw new Error('No valid tobaccos or mixes found in JSON.');
@@ -240,15 +502,34 @@ export function parseImportPayload(raw: string): ExportBundle {
   return {
     schemaVersion: 1,
     bundleType: 'shisha-share',
-    exportedAt: parsed.exportedAt ?? new Date().toISOString(),
-    author: parsed.author ?? parsed.exportedBy ?? 'Friend',
+    exportedAt: textOr(parsed.exportedAt, new Date().toISOString()),
+    author: optionalText(parsed.author) ?? optionalText(parsed.exportedBy) ?? 'Friend',
     tobaccos,
     mixes,
   };
 }
 
-function tobaccoKey(t: { brand: string; flavor: string; line?: string }): string {
-  return `${t.brand.trim().toLowerCase()}::${t.flavor.trim().toLowerCase()}::${(t.line ?? '').trim().toLowerCase()}`;
+const tobaccoKey = (t: { brand: string; flavor: string; line?: string }): string =>
+  `${flavorKey(t.brand, t.flavor)}::${searchKey(t.line ?? '')}`;
+const mixKey = (m: { name: string }): string => m.name.trim().toLowerCase();
+
+/** Position of the first record per key */
+function indexBy<T extends { deleted?: boolean }>(list: T[], keyOf: (item: T) => string) {
+  const index = new Map<string, number>();
+  list.forEach((item, i) => {
+    if (!item.deleted && !index.has(keyOf(item))) index.set(keyOf(item), i);
+  });
+  return index;
+}
+
+/** The same thing listed twice in one file, e.g. under both of its names: the rated one counts. */
+function oncePerKey<T extends { rating: number }>(list: T[], keyOf: (item: T) => string): T[] {
+  const byKey = new Map<string, T>();
+  for (const item of list) {
+    const other = byKey.get(keyOf(item));
+    if (!other || (other.rating <= 0 && item.rating > 0)) byKey.set(keyOf(item), item);
+  }
+  return [...byKey.values()];
 }
 
 export function applyImportBundle(
@@ -260,11 +541,11 @@ export function applyImportBundle(
   const now = new Date().toISOString();
   const author = (authorOverride ?? bundle.author).trim() || 'Friend';
 
-  const tobaccos = current.tobaccos.map((t) => ({
+  const tobaccos: Tobacco[] = current.tobaccos.map((t) => ({
     ...t,
     friendRatings: t.friendRatings ? [...t.friendRatings] : [],
   }));
-  const mixes = current.mixes.map((m) => ({
+  const mixes: Mix[] = current.mixes.map((m) => ({
     ...m,
     friendRatings: m.friendRatings ? [...m.friendRatings] : [],
   }));
@@ -274,11 +555,12 @@ export function applyImportBundle(
   let addedMixes = 0;
   let updatedMixes = 0;
 
-  for (const inc of bundle.tobaccos) {
-    const key = tobaccoKey(inc);
-    const idx = tobaccos.findIndex((t) => !t.deleted && tobaccoKey(t) === key);
+  const tobaccoIndex = indexBy(tobaccos, tobaccoKey);
+  const sharedTobaccos = bundle.tobaccos.map(sharedTobacco).filter(present);
+  for (const inc of oncePerKey(sharedTobaccos, tobaccoKey)) {
+    const idx = tobaccoIndex.get(tobaccoKey(inc));
 
-    if (idx === -1) {
+    if (idx === undefined) {
       const friendEntry =
         strategy === 'friend-ratings' && inc.rating > 0
           ? [{ author, rating: inc.rating, notes: inc.notes || undefined, importedAt: now }]
@@ -286,6 +568,7 @@ export function applyImportBundle(
       tobaccos.push({
         ...inc,
         id: crypto.randomUUID(),
+        subRatings: strategy === 'friend-ratings' ? undefined : inc.subRatings,
         rating: strategy === 'friend-ratings' ? 0 : inc.rating,
         notes: strategy === 'friend-ratings' ? '' : inc.notes,
         inStash: false,
@@ -313,9 +596,12 @@ export function applyImportBundle(
       updatedTobaccos += 1;
     } else if (strategy === 'merge-overwrite') {
       const existing = tobaccos[idx];
-      tobaccos[idx] = {
+      const next = {
         ...existing,
         rating: inc.rating,
+        subRatings: inc.subRatings ?? existing.subRatings,
+        // Rated now, so no longer just a wish
+        wishlist: inc.rating > 0 ? undefined : existing.wishlist,
         notes: inc.notes,
         strength: inc.strength ?? existing.strength,
         heatResistance: inc.heatResistance ?? existing.heatResistance,
@@ -323,16 +609,19 @@ export function applyImportBundle(
         tags: Array.from(new Set([...existing.tags, ...inc.tags])),
         updatedAt: now,
       };
+      tobaccos[idx] = withRatingHistory(existing, next, now);
       updatedTobaccos += 1;
     }
   }
 
-  for (const inc of bundle.mixes) {
-    const idx = mixes.findIndex(
-      (m) => !m.deleted && m.name.trim().toLowerCase() === inc.name.trim().toLowerCase(),
-    );
+  const mixIndex = indexBy(mixes, mixKey);
+  const sharedMixes = bundle.mixes.map(sharedMix).filter(present);
+  for (const { ingredients: named, ...rest } of oncePerKey(sharedMixes, mixKey)) {
+    const ingredients = named.map((i) => ({ ...i, tobaccoId: findMatchingTobacco(i, tobaccos)?.id }));
+    const inc: Mix = { ...rest, ingredients };
+    const idx = mixIndex.get(mixKey(inc));
 
-    if (idx === -1) {
+    if (idx === undefined) {
       mixes.push({
         ...inc,
         id: crypto.randomUUID(),
@@ -364,9 +653,11 @@ export function applyImportBundle(
       updatedMixes += 1;
     } else if (strategy === 'merge-overwrite') {
       const existing = mixes[idx];
-      mixes[idx] = {
+      const next: Mix = {
         ...existing,
         ingredients: inc.ingredients,
+        // Belongs to the recipe: these ingredients aren't layered the way the old ones were
+        packing: inc.packing,
         rating: inc.rating,
         notes: inc.notes,
         bowl: inc.bowl ?? existing.bowl,
@@ -375,6 +666,7 @@ export function applyImportBundle(
         tags: Array.from(new Set([...existing.tags, ...inc.tags])),
         updatedAt: now,
       };
+      mixes[idx] = withVersion(existing, next, now, `Imported from ${author}`);
       updatedMixes += 1;
     }
   }

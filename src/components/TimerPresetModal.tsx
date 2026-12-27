@@ -1,6 +1,8 @@
-import { GitBranch, Link2, Plus, Repeat, Trash2, X } from 'lucide-react';
+import { CornerUpLeft, GitBranch, Link2, Plus, Repeat, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
-import type { TimerPreset, TimerStep } from '../types/shisha';
+import { cloneSteps } from '../store/useTimerStore';
+import type { AlarmTone, TimerPreset, TimerStep } from '../types/shisha';
+import { ToneSelect } from './SettingsTone';
 
 interface TimerPresetModalProps {
   initial?: TimerPreset;
@@ -14,26 +16,23 @@ interface DraftStep {
   label: string;
   minutes: string;
   loop: boolean;
+  backTo?: string;
+  tone?: AlarmTone;
   nextSteps: DraftStep[];
 }
 
-function toDraft(steps: TimerStep[]): DraftStep[] {
+type EarlierStep = Pick<DraftStep, 'id' | 'label'>;
+
+/** A step can only go back to one before it in the same branch, so other links are dropped. */
+function toDraft(steps: TimerStep[], earlier: string[] = []): DraftStep[] {
   return steps.map((s) => ({
     id: s.id,
     label: s.label,
     minutes: String(Number((s.durationSeconds / 60).toFixed(2))),
     loop: s.loop,
-    nextSteps: s.nextSteps ? toDraft(s.nextSteps) : [],
-  }));
-}
-
-function cloneDraftWithNewIds(steps: TimerStep[]): DraftStep[] {
-  return steps.map((s) => ({
-    id: crypto.randomUUID(),
-    label: s.label,
-    minutes: String(Number((s.durationSeconds / 60).toFixed(2))),
-    loop: s.loop,
-    nextSteps: s.nextSteps ? cloneDraftWithNewIds(s.nextSteps) : [],
+    backTo: s.backTo && earlier.includes(s.backTo) ? s.backTo : undefined,
+    tone: s.tone,
+    nextSteps: toDraft(s.nextSteps ?? [], [...earlier, s.id]),
   }));
 }
 
@@ -48,6 +47,8 @@ function fromDraft(steps: DraftStep[]): TimerStep[] {
       label: s.label.trim(),
       durationSeconds: Math.max(5, Math.round(mins * 60)),
       loop: s.loop,
+      ...(s.backTo ? { backTo: s.backTo } : {}),
+      ...(s.tone ? { tone: s.tone } : {}),
       ...(children.length > 0 ? { nextSteps: children } : {}),
     });
   }
@@ -66,16 +67,20 @@ function updateNode(
   });
 }
 
+/** Removes a step with everything after it, and every link back to it. */
 function deleteNode(nodes: DraftStep[], targetId: string): DraftStep[] {
   return nodes
     .filter((n) => n.id !== targetId)
-    .map((n) =>
-      n.nextSteps.length > 0 ? { ...n, nextSteps: deleteNode(n.nextSteps, targetId) } : n,
-    );
+    .map((n) => ({
+      ...n,
+      backTo: n.backTo === targetId ? undefined : n.backTo,
+      nextSteps: deleteNode(n.nextSteps, targetId),
+    }));
 }
 
 function StepNodeEditor({
   node,
+  earlier,
   depth,
   branchLabel,
   canDelete,
@@ -86,6 +91,8 @@ function StepNodeEditor({
   onDelete,
 }: {
   node: DraftStep;
+  /** The steps before this one in its branch, first one first */
+  earlier: EarlierStep[];
   depth: number;
   branchLabel?: string;
   canDelete: boolean;
@@ -96,6 +103,12 @@ function StepNodeEditor({
   onDelete: (id: string) => void;
 }) {
   const [presetToChain, setPresetToChain] = useState('');
+  const hasNext = node.nextSteps.length > 0;
+  const nameOf = (s: EarlierStep, position: number) => {
+    const name = s.label.trim() || 'unnamed timer';
+    const isDouble = earlier.filter((e) => e.label.trim() === s.label.trim()).length > 1;
+    return isDouble ? `${name} (timer ${position + 1})` : name;
+  };
 
   return (
     <div className={depth > 0 ? 'ml-4 border-l-2 border-zinc-800 pl-3 pt-2 sm:ml-6 sm:pl-4' : ''}>
@@ -111,8 +124,9 @@ function StepNodeEditor({
             required
             value={node.label}
             onChange={(e) => onUpdate(node.id, { label: e.target.value })}
+            aria-label="Timer name"
             placeholder="Timer name (e.g. Coal Heat-up)"
-            className="min-w-[140px] flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
+            className="min-w-0 basis-full rounded-lg sm:flex-1 sm:basis-0 border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
           />
           <div className="flex items-center gap-1">
             <input
@@ -121,6 +135,7 @@ function StepNodeEditor({
               max={240}
               step="any"
               required
+              aria-label={`Minutes for ${node.label || 'this timer'}`}
               value={node.minutes}
               onChange={(e) => onUpdate(node.id, { minutes: e.target.value })}
               className="w-18 rounded-lg border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-right text-xs font-semibold text-zinc-100 focus:border-amber-500 focus:outline-none"
@@ -131,7 +146,8 @@ function StepNodeEditor({
             <button
               type="button"
               onClick={() => onDelete(node.id)}
-              className="rounded-lg p-1 text-zinc-500 hover:bg-zinc-800 hover:text-rose-400"
+              aria-label={`Remove ${node.label || 'step'}`}
+              className="ml-auto rounded-lg p-1 text-zinc-500 hover:bg-zinc-800 hover:text-rose-400"
               title="Remove step"
             >
               <Trash2 className="h-4 w-4" />
@@ -139,18 +155,53 @@ function StepNodeEditor({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-zinc-300">
-            <input
-              type="checkbox"
-              checked={node.loop}
-              onChange={(e) => onUpdate(node.id, { loop: e.target.checked })}
-              className="accent-emerald-500"
-            />
-            <Repeat className="h-3.5 w-3.5 text-emerald-400" />
-            Repeat on Done
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <label className="block min-w-0">
+            <span className="mb-1 flex items-center gap-1 text-[11px] text-zinc-400">
+              {node.loop && <Repeat className="h-3 w-3 text-emerald-400" />}
+              {node.backTo && <CornerUpLeft className="h-3 w-3 text-emerald-400" />}
+              When it&apos;s done
+            </span>
+            <select
+              value={node.loop ? 'repeat' : (node.backTo ?? '')}
+              onChange={(e) => {
+                const choice = e.target.value;
+                onUpdate(node.id, {
+                  loop: choice === 'repeat',
+                  backTo: choice === 'repeat' || !choice ? undefined : choice,
+                });
+              }}
+              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-100"
+            >
+              <option value="">Go on</option>
+              <option value="repeat">Repeat this timer</option>
+              {earlier.map((s, i) => (
+                <option key={s.id} value={s.id}>
+                  Go back to {nameOf(s, i)}
+                </option>
+              ))}
+            </select>
           </label>
+          <div className="min-w-0">
+            <div className="mb-1 text-[11px] text-zinc-400">Alarm sound</div>
+            <ToneSelect
+              small
+              label={`Alarm sound for ${node.label || 'this timer'}`}
+              value={node.tone}
+              onChange={(tone) => onUpdate(node.id, { tone })}
+              onDefault={() => onUpdate(node.id, { tone: undefined })}
+            />
+          </div>
+        </div>
+        {hasNext && (node.loop || node.backTo) && (
+          <p className="text-[11px] text-zinc-500">
+            {node.loop
+              ? 'The timers below start once, after the first round.'
+              : 'The timers below start at the same time.'}
+          </p>
+        )}
 
+        <div>
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
@@ -199,6 +250,7 @@ function StepNodeEditor({
             <StepNodeEditor
               key={child.id}
               node={child}
+              earlier={[...earlier, { id: node.id, label: node.label }]}
               depth={depth + 1}
               branchLabel={
                 node.nextSteps.length > 1
@@ -289,7 +341,7 @@ export function TimerPresetModal({
   const handleAppendPreset = (parentId: string, presetId: string) => {
     const found = existingPresets.find((p) => p.id === presetId);
     if (!found || !found.steps?.length) return;
-    const cloned = cloneDraftWithNewIds(found.steps);
+    const cloned = toDraft(cloneSteps(found.steps));
     setSteps((prev) =>
       updateNode(prev, parentId, (n) => ({
         ...n,
@@ -326,13 +378,14 @@ export function TimerPresetModal({
               {initial ? 'Edit Timer / Chain' : 'Build Timer / Chain'}
             </h2>
             <p className="text-xs text-zinc-400">
-              Add next timers or parallel branches under any step. All child branches start together
-              when their parent timer finishes.
+              Add a next timer or parallel branches under any step. Branches start together when the
+              timer above them is done. A timer can also go back to an earlier one.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close"
             className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
           >
             <X className="h-5 w-5" />
@@ -356,6 +409,7 @@ export function TimerPresetModal({
               <StepNodeEditor
                 key={root.id}
                 node={root}
+                earlier={[]}
                 depth={0}
                 branchLabel={steps.length > 1 ? `Parallel Start ${idx + 1}` : undefined}
                 canDelete={steps.length > 1}

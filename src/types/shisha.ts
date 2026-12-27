@@ -1,6 +1,8 @@
 export type LeafType = 'blonde' | 'dark' | 'herbal' | 'other';
 export type StashMode = 'checkmark' | 'grams';
-export type AlarmTone = 'classic' | 'chime' | 'pulse';
+export type AlarmTone = 'classic' | 'chime' | 'pulse' | 'custom';
+export type RatingScale = 'ten' | 'stars' | 'percent';
+export type Packing = 'mixed' | 'layers' | 'sections';
 export type SyncProviderType = 'none' | 'webdav' | 'gdrive' | 'localfile';
 
 export interface FriendRating {
@@ -8,6 +10,22 @@ export interface FriendRating {
   rating: number;
   notes?: string;
   importedAt: string;
+}
+
+/** Separate 0.5..10 scores next to the overall rating */
+export interface SubRatings {
+  taste?: number;
+  smoke?: number;
+  longevity?: number;
+  aroma?: number;
+}
+
+/** device id -> [number of changes, grams added minus grams taken] */
+export type GramsParts = Record<string, [count: number, grams: number]>;
+
+export interface RatingEntry {
+  rating: number;
+  at: string;
 }
 
 export interface Tobacco {
@@ -24,6 +42,23 @@ export interface Tobacco {
   inStash: boolean;
   grams: number;
   friendRatings?: FriendRating[];
+  subRatings?: SubRatings;
+  /** Every rating so far, oldest first, once it has changed at least once */
+  ratingHistory?: RatingEntry[];
+  buyAgain?: boolean;
+  /** Wants to try it: no rating and nothing in the stash yet */
+  wishlist?: boolean;
+  pinned?: boolean;
+  barcodes?: string[];
+  /** Grams split by the device that changed them, for syncing. Always adds up to `grams`. */
+  gramsParts?: GramsParts;
+  /** YYYY-MM-DD */
+  openedAt?: string;
+  packPrice?: number;
+  packGrams?: number;
+  /** Elo score from duels */
+  duelScore?: number;
+  duelCount?: number;
   createdAt: string;
   updatedAt: string;
   deleted?: boolean;
@@ -36,6 +71,83 @@ export interface MixIngredient {
   percentage: number;
 }
 
+export interface MixVersion {
+  savedAt: string;
+  ingredients: MixIngredient[];
+  packing?: Packing;
+  rating: number;
+  notes: string;
+  /** What the next version changed */
+  changeNote?: string;
+}
+
+export type BowlType = 'phunnel' | 'killer' | 'classic' | 'vortex';
+
+export interface Bowl {
+  id: string;
+  name: string;
+  grams: number;
+  type?: BowlType;
+}
+
+export type LeafPreference = 'all' | 'dark' | 'blonde';
+
+/** How a bowl is going to be packed, while it is still being filled in */
+export interface BowlSetupValue {
+  bowl: string;
+  pack: string;
+  packing?: Packing;
+  gramsText: string;
+}
+
+export type RoutineAction = 'check' | 'timer' | 'gamba' | 'pack' | 'session';
+
+export interface RoutineStep {
+  id: string;
+  label: string;
+  action: RoutineAction;
+  /** Timer preset for the 'timer' action */
+  timerId?: string;
+}
+
+export interface Routine {
+  id: string;
+  name: string;
+  steps: RoutineStep[];
+  updatedAt: string;
+  deleted?: boolean;
+}
+
+export interface SessionItem {
+  tobaccoId?: string;
+  brand: string;
+  flavor: string;
+  grams: number;
+  /** Percent in the mix, so another bowl size splits exactly */
+  share?: number;
+  /** Grams really taken from the stash */
+  deductedGrams?: number;
+}
+
+export interface SmokeSession {
+  id: string;
+  smokedAt: string;
+  /** Name of the mix or tobacco at that time */
+  title: string;
+  mixId?: string;
+  items: SessionItem[];
+  bowl?: string;
+  pack?: string;
+  packing?: Packing;
+  coals?: string;
+  company?: string;
+  rating: number; // 0 = unrated, 0.5..10
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+  deleted?: boolean;
+}
+
 export interface Mix {
   id: string;
   name: string;
@@ -46,6 +158,11 @@ export interface Mix {
   bowl?: string;
   pack?: string;
   coals?: string;
+  /** How it goes in the bowl. Ingredients are then listed from the bottom up. */
+  packing?: Packing;
+  pinned?: boolean;
+  /** Earlier versions, oldest first */
+  versions?: MixVersion[];
   createdBy?: string;
   friendRatings?: FriendRating[];
   createdAt: string;
@@ -58,6 +175,10 @@ export interface TimerStep {
   label: string;
   durationSeconds: number;
   loop: boolean;
+  /** Id of an earlier step in the chain to start again after this one */
+  backTo?: string;
+  /** Alarm sound for this step only */
+  tone?: AlarmTone;
   /** Steps that start in parallel when this step is acknowledged */
   nextSteps?: TimerStep[];
 }
@@ -94,10 +215,28 @@ export interface AppSettings {
   alarmTone: AlarmTone;
   alarmVolume: number;
   keepScreenAwake: boolean;
+  speakAlarms: boolean;
+  speechLanguage: string;
+  ratingScale: RatingScale;
+  bowls: Bowl[];
+  /** General bowl types the user doesn't want to be offered */
+  hiddenBowlTypes: BowlType[];
+  leafPreference: LeafPreference;
+  lastBowlGrams: number;
+  /** Timer preset started with the last session, '' for none */
+  sessionTimerId: string;
+  /** Routine the home screen button starts, '' to ask when there are several */
+  defaultRoutineId: string;
+  currency: string;
+  /** Warn when a pack has been open longer than this many days, 0 = never */
+  staleAfterDays: number;
   autoSyncEnabled: boolean;
   syncProvider: SyncProviderType;
   webdav?: WebDavConfig;
   gdrive?: GoogleDriveConfig;
+  /** When each setting was last changed. The others are as old as `baseAt`. */
+  changedAt?: Record<string, string>;
+  baseAt?: string;
   updatedAt: string;
 }
 
@@ -108,6 +247,8 @@ export interface ShishaData {
   tobaccos: Tobacco[];
   mixes: Mix[];
   timerPresets: TimerPreset[];
+  sessions: SmokeSession[];
+  routines: Routine[];
   settings: AppSettings;
 }
 

@@ -45,3 +45,11 @@
 @media (prefers-reduced-motion: reduce) {
   .gamba-bulb, .gamba-coin, .gamba-win { animation: none; }
 }
+
+/* Over an open dialog the Undo message moves up, away from its buttons */
+@media (max-width: 47.99rem) {
+  body:has([role='dialog']) .undo-toast {
+    top: 0.5rem;
+    bottom: auto;
+  }
+}

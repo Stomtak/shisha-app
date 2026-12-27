@@ -3,6 +3,9 @@ import { Volume2, VolumeX, X } from 'lucide-react';
 import { pickWeighted, smokeSuggestions, type Suggestion } from '../lib/insights';
 import { playTick, playWin } from '../lib/spinSounds';
 import { useShishaStore } from '../store/useShishaStore';
+import { useEscapeToClose } from './Modal';
+import { SessionModal } from './SessionModal';
+import { RatingText } from './Rating';
 
 type Kind = 'any' | 'mix' | 'tobacco';
 type Phase = 'idle' | 'spinning' | 'won';
@@ -75,6 +78,17 @@ function tierOf(s: Suggestion): Tier {
   return TIERS.common;
 }
 
+/** The star scale already comes with its own star. */
+function Score({ rating }: { rating: number }) {
+  const { ratingScale } = useShishaStore().data.settings;
+  return (
+    <>
+      {ratingScale !== 'stars' && '★ '}
+      <RatingText rating={rating} />
+    </>
+  );
+}
+
 function fillReel(options: Suggestion[], first?: Suggestion, winner?: Suggestion): Suggestion[] {
   if (options.length === 0) return [];
   const reel = Array.from({ length: REEL_LENGTH }, () => pickWeighted(options)!);
@@ -128,7 +142,14 @@ function CoinBurst() {
   );
 }
 
-export function SuggestModal({ onClose }: { onClose: () => void }) {
+export function SuggestModal({
+  onPick,
+  onClose,
+}: {
+  /** Takes the winner instead of opening a new session with it */
+  onPick?: (pick: Suggestion) => void;
+  onClose: () => void;
+}) {
   const { data } = useShishaStore();
   const all = useMemo(() => smokeSuggestions(data), [data]);
   const [kind, setKind] = useState<Kind>('any');
@@ -136,6 +157,7 @@ export function SuggestModal({ onClose }: { onClose: () => void }) {
   const [reel, setReel] = useState<Suggestion[]>(() => fillReel(all));
   const [result, setResult] = useState<{ pick: Suggestion; chance: number } | null>(null);
   const [spin, setSpin] = useState(0);
+  const [logging, setLogging] = useState(false);
   const [muted, setMuted] = useState(() => localStorage.getItem(MUTE_KEY) === '1');
 
   const stripRef = useRef<HTMLDivElement>(null);
@@ -214,12 +236,21 @@ export function SuggestModal({ onClose }: { onClose: () => void }) {
     localStorage.setItem(MUTE_KEY, muted ? '1' : '0');
   }, [muted]);
 
+  // The session form handles Escape itself
+  useEscapeToClose(() => {
+    if (!logging) onClose();
+  });
+
   const spinning = phase === 'spinning';
   const won = phase === 'won' ? result : null;
   const tier = won ? tierOf(won.pick) : null;
   const detail = won?.pick.mix
     ? won.pick.mix.ingredients.map((i) => `${i.flavor} ${i.percentage}%`).join(' · ')
     : won?.pick.tobacco?.notes;
+
+  if (logging && won) {
+    return <SessionModal mix={won.pick.mix} tobacco={won.pick.tobacco} onClose={onClose} />;
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs">
@@ -302,7 +333,7 @@ export function SuggestModal({ onClose }: { onClose: () => void }) {
                         {nameOf(s)}
                       </span>
                       <span className={`mt-1.5 text-xs font-bold ${tierOf(s).text}`}>
-                        {ratingOf(s) > 0 ? `★ ${ratingOf(s).toFixed(1)}` : '???'}
+                        {ratingOf(s) > 0 ? <Score rating={ratingOf(s)} /> : '???'}
                       </span>
                     </div>
                   ))}
@@ -334,7 +365,12 @@ export function SuggestModal({ onClose }: { onClose: () => void }) {
                   </div>
                   <div className="mt-1 text-sm text-zinc-300">
                     {makerOf(won.pick)}
-                    {ratingOf(won.pick) > 0 && ` · ★ ${ratingOf(won.pick).toFixed(1)}`}
+                    {ratingOf(won.pick) > 0 && (
+                      <>
+                        {' · '}
+                        <Score rating={ratingOf(won.pick)} />
+                      </>
+                    )}
                     {` · ${Math.max(1, Math.round(won.chance * 100))}% chance`}
                   </div>
                   {detail && (
@@ -356,7 +392,7 @@ export function SuggestModal({ onClose }: { onClose: () => void }) {
           {won && (
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => (onPick ? onPick(won.pick) : setLogging(true))}
               className="flex-1 rounded-2xl border-2 border-amber-400/50 px-3 py-3 text-sm font-bold text-amber-100 hover:bg-white/10"
             >
               Smoke this

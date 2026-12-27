@@ -1,15 +1,39 @@
-import { useMemo, useState } from 'react';
-import { Star } from 'lucide-react';
-import { computeTasteProfile, type RatedGroup } from '../lib/insights';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Star, Swords, Zap, Search } from 'lucide-react';
+import { duelRanking } from '../lib/duels';
+import { computeTasteProfile, type RatedGroup, type SubRatingAverage } from '../lib/insights';
+import { formatRating } from '../lib/rating';
 import { useShishaStore } from '../store/useShishaStore';
-import type { Tobacco } from '../types/shisha';
+import type { RatingScale, Tobacco } from '../types/shisha';
+import { DuelModal, duelCountText, type DuelTab } from './DuelModal';
+import { QuickRateModal } from './QuickRateModal';
+import { TasteFinder } from './TasteFinder';
+import { RatingText } from './Rating';
 import { TobaccoModal } from './TobaccoModal';
 
 const CARD = 'rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4';
 
+const HEADER_BUTTON =
+  'inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800';
+const TOP_DUELS = 5;
+
+const SUB_RATING_NAMES: Record<SubRatingAverage['key'], string> = {
+  taste: 'Taste',
+  smoke: 'Smoke',
+  longevity: 'Longevity',
+  aroma: 'Aroma',
+};
+
+/** Label under a chart column that holds ratings up to `rating` */
+const AXIS: Record<RatingScale, { unit: string; label: (rating: number) => number }> = {
+  ten: { unit: '', label: (r) => r },
+  stars: { unit: ', in stars', label: (r) => r / 2 },
+  percent: { unit: ', in percent', label: (r) => r * 10 },
+};
+
 const tobaccoCount = (n: number) => `${n} ${n === 1 ? 'tobacco' : 'tobaccos'}`;
 
-function StatTile({ label, value }: { label: string; value: string }) {
+function StatTile({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className={CARD}>
       <div className="text-xs text-zinc-400">{label}</div>
@@ -19,14 +43,18 @@ function StatTile({ label, value }: { label: string; value: string }) {
 }
 
 function RatingChart({ distribution }: { distribution: number[] }) {
+  const { ratingScale } = useShishaStore().data.settings;
+  const axis = AXIS[ratingScale];
   const max = Math.max(1, ...distribution);
   return (
     <section className={CARD}>
       <h2 className="text-sm font-semibold text-zinc-100">How you rate</h2>
-      <p className="text-xs text-zinc-400">Number of tobaccos at each rating</p>
+      <p className="text-xs text-zinc-400">Number of tobaccos at each rating{axis.unit}</p>
       <ol className="mt-3 flex">
         {distribution.map((count, i) => {
-          const text = `Rated ${i + 0.5} to ${i + 1}: ${tobaccoCount(count)}`;
+          const from = formatRating(i + 0.5, ratingScale);
+          const to = formatRating(i + 1, ratingScale);
+          const text = `Rated ${from} to ${to}: ${tobaccoCount(count)}`;
           return (
             <li key={i} tabIndex={0} aria-label={text} className="group relative flex-1 outline-none">
               <div className="flex h-32 flex-col items-center justify-end border-b border-zinc-700 group-hover:bg-zinc-800/40 group-focus-visible:bg-zinc-800/40">
@@ -36,7 +64,9 @@ function RatingChart({ distribution }: { distribution: number[] }) {
                   style={{ height: `${(count / max) * 80}%` }}
                 />
               </div>
-              <div className="mt-1.5 text-center text-xs tabular-nums text-zinc-400">{i + 1}</div>
+              <div className="mt-1.5 text-center text-xs tabular-nums text-zinc-400">
+                {axis.label(i + 1)}
+              </div>
               <div
                 aria-hidden="true"
                 className={`pointer-events-none absolute -top-1 z-10 hidden whitespace-nowrap rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-200 shadow-lg group-hover:block group-focus-visible:block ${
@@ -66,8 +96,8 @@ function GroupList({ title, rows, empty }: { title: string; rows: RatedGroup[]; 
               <span className="min-w-0 truncate text-zinc-200">{row.name}</span>
               <span className="flex shrink-0 items-center gap-3">
                 <span className="text-xs text-zinc-400">{tobaccoCount(row.count)}</span>
-                <span className="w-8 text-right font-semibold tabular-nums text-zinc-100">
-                  {row.average.toFixed(1)}
+                <span className="w-12 text-right font-semibold tabular-nums text-zinc-100">
+                  <RatingText rating={row.average} />
                 </span>
               </span>
             </li>
@@ -81,20 +111,37 @@ function GroupList({ title, rows, empty }: { title: string; rows: RatedGroup[]; 
 export function RatingsView() {
   const { data, upsertTobacco } = useShishaStore();
   const [rating, setRating] = useState<Tobacco | null>(null);
+  const [quickRating, setQuickRating] = useState(false);
+  const [duels, setDuels] = useState<DuelTab | null>(null);
+  const [finding, setFinding] = useState(false);
   const profile = useMemo(() => computeTasteProfile(data.tobaccos), [data.tobaccos]);
+  const topDuels = useMemo(() => duelRanking(data.tobaccos).slice(0, TOP_DUELS), [data.tobaccos]);
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-bold text-zinc-100">My Taste</h1>
-        <p className="text-xs text-zinc-400">What your ratings say about you</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-zinc-100">My Taste</h1>
+          <p className="text-xs text-zinc-400">What your ratings say about you</p>
+        </div>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => setFinding(true)} className={HEADER_BUTTON}>
+            <Search className="h-3.5 w-3.5" /> Find by taste
+          </button>
+          <button type="button" onClick={() => setDuels('duel')} className={HEADER_BUTTON}>
+            <Swords className="h-3.5 w-3.5" /> Duels
+          </button>
+          <button type="button" onClick={() => setQuickRating(true)} className={HEADER_BUTTON}>
+            <Zap className="h-3.5 w-3.5" /> Quick rating
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-3 gap-3">
         <StatTile label="Rated" value={String(profile.ratedCount)} />
         <StatTile
           label="Average rating"
-          value={profile.averageRating === null ? '—' : profile.averageRating.toFixed(1)}
+          value={<RatingText rating={profile.averageRating ?? 0} />}
         />
         <StatTile label="Not rated yet" value={String(profile.unrated.length)} />
       </div>
@@ -131,6 +178,42 @@ export function RatingsView() {
               rows={profile.flavors}
               empty="Add tags like berry or mint to your tobaccos to see this."
             />
+            {topDuels.length > 0 && (
+              <section className={CARD}>
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="text-sm font-semibold text-zinc-100">Top of your duels</h2>
+                  <button
+                    type="button"
+                    onClick={() => setDuels('ranking')}
+                    className="-my-1 rounded-lg px-2 py-1.5 text-xs font-medium text-rose-400 hover:bg-zinc-800"
+                  >
+                    Full ranking
+                  </button>
+                </div>
+                <ol className="mt-2 space-y-1.5">
+                  {topDuels.map((t, i) => (
+                    <li key={t.id} className="flex items-center justify-between gap-3 text-sm">
+                      <span className="min-w-0 truncate text-zinc-200">
+                        <span className="tabular-nums text-zinc-400">{i + 1}.</span> {t.brand} {t.flavor}
+                      </span>
+                      <span className="flex shrink-0 items-center gap-3">
+                        <span className="text-xs text-zinc-400">{duelCountText(t)}</span>
+                        <span className="w-12 text-right font-semibold tabular-nums text-zinc-100">
+                          <RatingText rating={t.rating} />
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
+            {profile.subRatings.length > 0 && (
+              <GroupList
+                title="Average by category"
+                rows={profile.subRatings.map((s) => ({ ...s, name: SUB_RATING_NAMES[s.key] }))}
+                empty=""
+              />
+            )}
           </div>
           <section className={CARD}>
             <h2 className="text-sm font-semibold text-zinc-100">You and your friends</h2>
@@ -145,13 +228,20 @@ export function RatingsView() {
                     <div className="flex items-center justify-between gap-3">
                       <span className="min-w-0 truncate font-medium text-zinc-200">{f.author}</span>
                       <span className="shrink-0 text-zinc-300">
-                        {f.averageDifference.toFixed(1)} points apart on average
+                        {f.averageDifference > 0 ? (
+                          <>
+                            <RatingText rating={f.averageDifference} /> apart on average
+                          </>
+                        ) : (
+                          'Same ratings'
+                        )}
                       </span>
                     </div>
                     <p className="mt-0.5 text-xs text-zinc-400">
                       {tobaccoCount(f.shared)} in common. Furthest apart on {f.biggest.tobacco.brand}{' '}
-                      {f.biggest.tobacco.flavor}: you {f.biggest.tobacco.rating}, them{' '}
-                      {f.biggest.theirs}.
+                      {f.biggest.tobacco.flavor}: you{' '}
+                      <RatingText rating={f.biggest.tobacco.rating} />, them{' '}
+                      <RatingText rating={f.biggest.theirs} />.
                     </p>
                   </li>
                 ))}
@@ -160,6 +250,10 @@ export function RatingsView() {
           </section>
         </>
       )}
+
+      {duels && <DuelModal initialTab={duels} onClose={() => setDuels(null)} />}
+      {finding && <TasteFinder onClose={() => setFinding(false)} />}
+      {quickRating && <QuickRateModal onClose={() => setQuickRating(false)} />}
 
       {rating && (
         <TobaccoModal

@@ -440,7 +440,7 @@
   ], "tags": {
     "Pan Rasna": ["paan"]
   }},
-  {"brand": "Amaren", "flavors": [
+  {"brand": "Amaren", "leafType": "blonde", "flavors": [
     "African Queen",
     "Banana Colada",
     "Banana Milkshake",
@@ -482,7 +482,7 @@
     "Watermelon",
     "Watermelon Mint"
   ]},
-  {"brand": "Apocalypse", "flavors": [
+  {"brand": "Apocalypse", "leafType": "blonde", "flavors": [
     "60's",
     "Alpes",
     "Amsterdam",
@@ -716,12 +716,12 @@
     "Mama Mia": ["grapefruit", "citrus", "strawberry", "berry", "raspberry"],
     "Zeus": ["mint", "lime", "citrus"]
   }},
-  {"brand": "Baja", "flavors": [
+  {"brand": "Baja", "leafType": "dark", "flavors": [
     "Coco Mango",
     "Coolcumber",
     "Dirty Peach"
   ]},
-  {"brand": "Banger", "flavors": [
+  {"brand": "Banger", "leafType": "dark", "flavors": [
     "Batumi",
     "Blue Grapefruit",
     "Cherry Macaroon",
@@ -850,7 +850,7 @@
     "Tropic Smoothie",
     "Tropical Blues"
   ]},
-  {"brand": "Blaze", "flavors": [
+  {"brand": "Blaze", "leafType": "dark", "flavors": [
     "Baba Gamma",
     "Batluva",
     "Black Über",
@@ -960,7 +960,7 @@
   ], "tags": {
     "Chaba Booster Icy Without nicotine": ["icy"]
   }},
-  {"brand": "Chillma", "flavors": [
+  {"brand": "Chillma", "leafType": "blonde", "flavors": [
     "Baam",
     "Beerymix",
     "Black grape mint",
@@ -1025,14 +1025,14 @@
     "Unicorn": ["grapefruit", "citrus", "strawberry", "berry"],
     "Watermelone": ["watermelon", "melon"]
   }},
-  {"brand": "Contraband", "flavors": [
+  {"brand": "Contraband", "leafType": "blonde", "flavors": [
     "Blood Money",
     "Forbidden Fruit",
     "Iced Out Blueberry",
     "Iced Out Watermelon",
     "Miami Nights"
   ]},
-  {"brand": "Craftium", "flavors": [
+  {"brand": "Craftium", "leafType": "dark", "flavors": [
     "Blck Casis",
     "Blck Lemtee",
     "Cina Bisci",
@@ -1069,7 +1069,7 @@
     "Viole": ["floral"],
     "Wildy Strawbs": ["strawberry", "berry"]
   }},
-  {"brand": "Craftium", "line": "Nova", "flavors": [
+  {"brand": "Craftium", "line": "Nova", "leafType": "dark", "flavors": [
     "Blckberree",
     "Cmin",
     "Fejioa",
@@ -1310,7 +1310,7 @@
     "Bana-Nascar": ["banana", "tropical"],
     "Bana-Nscr": ["banana", "tropical"]
   }},
-  {"brand": "Deus", "flavors": [
+  {"brand": "Deus", "leafType": "dark", "flavors": [
     "Base",
     "Black Ji",
     "Blackberry Wine",
@@ -1352,7 +1352,7 @@
     "White Peach",
     "Yuzu"
   ]},
-  {"brand": "Deus", "line": "Perfume", "flavors": [
+  {"brand": "Deus", "line": "Perfume", "leafType": "dark", "flavors": [
     "100%",
     "Black Afgano",
     "Buio",
@@ -1488,7 +1488,7 @@
     "Touch": ["menthol", "icy", "melon", "mango", "tropical"],
     "Uff": ["menthol", "icy", "watermelon", "melon", "candy"]
   }},
-  {"brand": "Element", "line": "Air", "flavors": [
+  {"brand": "Element", "line": "Air", "leafType": "blonde", "flavors": [
     "Amazingreen",
     "Baikal",
     "Bananero Air",
@@ -1599,7 +1599,7 @@
     "Yellowstorm",
     "Yummy Tsunami"
   ]},
-  {"brand": "Element", "line": "Water", "flavors": [
+  {"brand": "Element", "line": "Water", "leafType": "dark", "flavors": [
     "Banana Daiquiri",
     "Basil",
     "Belgian Waffle",
@@ -1666,7 +1666,7 @@
     "Pinappl": ["pineapple", "tropical"],
     "Tropicana": ["peach", "mango", "tropical", "passion fruit"]
   }},
-  {"brand": "Eternal Smoke", "flavors": [
+  {"brand": "Eternal Smoke", "leafType": "blonde", "flavors": [
     "Aloha Nights",
     "Apple Lit",
     "Bartenders Choice",
@@ -1766,7 +1766,7 @@
     "White Grape",
     "Wild Mango"
   ]},
-  {"brand": "Fantasia", "line": "Dubai", "flavors": [
+  {"brand": "Fantasia", "line": "Dubai", "leafType": "blonde", "flavors": [
     "Blueberry",
     "Blueberry Mint",
     "Double Paan",
@@ -1818,7 +1818,7 @@
     "Watermelon Ice",
     "Wild Mango"
   ]},
-  {"brand": "Fantasia", "line": "Ice", "flavors": [
+  {"brand": "Fantasia", "line": "Ice", "leafType": "blonde", "flavors": [
     "Blueberry Ice",
     "Citrus Ice",
     "Double Apple Ice",
@@ -1945,7 +1945,7 @@
     "Mango Orange Mint",
     "Mint"
   ]},
-  {"brand": "Hookafina", "flavors": [
+  {"brand": "Hookafina", "leafType": "blonde", "flavors": [
     "Blueberry Lemonade",
     "Cucumber Lemonade",
     "Deja Blu",
@@ -1995,7 +1995,7 @@
     "Ohh-Lem",
     "Russian Asset"
   ]},
-  {"brand": "Hookain", "flavors": [
+  {"brand": "Hookain", "leafType": "blonde", "flavors": [
     "Agadir",
     "Big Black Barries",
     "Big Toy",
@@ -2070,7 +2070,7 @@
     "Tropical Storm - Mango",
     "White Yummi"
   ]},
-  {"brand": "Jibiar", "flavors": [
+  {"brand": "Jibiar", "leafType": "blonde", "flavors": [
     "Amor Infini",
     "Amor Mio",
     "Bc Pyc",
@@ -2138,7 +2138,7 @@
     "Sw Wat": ["watermelon", "melon"],
     "Vingle Vangle": ["lime", "citrus", "grapefruit"]
   }},
-  {"brand": "Jo!", "flavors": [
+  {"brand": "Jo!", "leafType": "blonde", "flavors": [
     "Bitterred",
     "Black'n Ber",
     "Bluber1",
@@ -2161,7 +2161,7 @@
     "Triple Sour": ["lemon", "citrus", "grapefruit"],
     "Yello Mello 2.0": ["melon", "mango", "tropical"]
   }},
-  {"brand": "KahBana", "flavors": [
+  {"brand": "KahBana", "leafType": "herbal", "flavors": [
     "Aloha Colada",
     "Buncha Oranges",
     "Guava Lava",
@@ -2281,7 +2281,7 @@
     "White Russian": ["creamy", "coffee", "drink", "cocktail"],
     "Wild Bers": ["berry"]
   }},
-  {"brand": "Kismet", "flavors": [
+  {"brand": "Kismet", "leafType": "dark", "flavors": [
     "Bloom-Bloom",
     "Buttery Clouds",
     "Doughboy",
@@ -2386,7 +2386,7 @@
     "Strawberry": ["strawberry", "berry"],
     "Wild Strawberry": ["sweet"]
   }},
-  {"brand": "Lavoo", "flavors": [
+  {"brand": "Lavoo", "leafType": "dark", "flavors": [
     "Adam & Eve",
     "Concombre",
     "Lemingrad",
@@ -2396,7 +2396,7 @@
     "Mint Frappe",
     "Original"
   ]},
-  {"brand": "Lirra", "flavors": [
+  {"brand": "Lirra", "leafType": "blonde", "flavors": [
     "Amore",
     "BBQ Piach",
     "Bella Ciao",
@@ -2821,7 +2821,7 @@
     "Turkish Coffee",
     "Zanzibar Double Apple"
   ]},
-  {"brand": "Overdozz", "flavors": [
+  {"brand": "Overdozz", "leafType": "blonde", "flavors": [
     "24 Karatine",
     "Bad Habit",
     "Crazy Ex",
@@ -2878,7 +2878,7 @@
     "White Peach",
     "Yummy Gummy"
   ]},
-  {"brand": "Sapphire Crown", "flavors": [
+  {"brand": "Sapphire Crown", "leafType": "dark", "flavors": [
     "Alpine Strawberry",
     "Apple Strudel",
     "Bitter Cherry",
@@ -2951,7 +2951,7 @@
     "Sangria De Granada": ["pomegranate", "cocktail"],
     "Waffles": ["vanilla", "sweet"]
   }},
-  {"brand": "Sarma", "line": "Classic", "flavors": [
+  {"brand": "Sarma", "line": "Classic", "leafType": "dark", "flavors": [
     "Artic Cloudberry",
     "Artic Raspberry",
     "Baikal",
@@ -2993,7 +2993,7 @@
   ], "tags": {
     "Irga": ["berry"]
   }},
-  {"brand": "Sarma", "line": "Hard", "flavors": [
+  {"brand": "Sarma", "line": "Hard", "leafType": "dark", "flavors": [
     "Buckthorn-Rose",
     "Caramel-Apple",
     "Cucumber-Lemonade",
@@ -3015,7 +3015,7 @@
     "Raspberry-Cherry",
     "Watermelon-Christmas Tree"
   ]},
-  {"brand": "Sarma", "line": "Soft", "flavors": [
+  {"brand": "Sarma", "line": "Soft", "leafType": "dark", "flavors": [
     "Blueberries",
     "Currant",
     "Grape Cream Soda",
@@ -3080,7 +3080,7 @@
     "1915": ["floral"],
     "Ana-Nas": ["pineapple", "tropical"]
   }},
-  {"brand": "Sebero", "line": "Arctic Mix", "flavors": [
+  {"brand": "Sebero", "line": "Arctic Mix", "leafType": "dark", "flavors": [
     "Adrenalin",
     "Banana Donut",
     "Bub frut",
@@ -3177,7 +3177,7 @@
     "Watermelon": ["watermelon", "melon", "cocktail"],
     "Wild Berries": ["berry", "sour", "sweet"]
   }},
-  {"brand": "Sebero", "line": "Classic", "flavors": [
+  {"brand": "Sebero", "line": "Classic", "leafType": "dark", "flavors": [
     "Apricot",
     "Arctic",
     "Artic",
@@ -3427,7 +3427,7 @@
     "Pineapple Juice",
     "Watermelon"
   ]},
-  {"brand": "Shisha Kartel", "flavors": [
+  {"brand": "Shisha Kartel", "leafType": "blonde", "flavors": [
     "Bullets or Benjamins",
     "Capo Dei Capi",
     "Guilty Gang",
@@ -3780,7 +3780,7 @@
     "Tokyo Spice": ["lime", "citrus", "orange"],
     "White Mist": ["peach", "creamy"]
   }},
-  {"brand": "Starline", "flavors": [
+  {"brand": "Starline", "leafType": "blonde", "flavors": [
     "Apple Juice",
     "Banana Marshmallow",
     "Belgian Waffle",
@@ -4134,7 +4134,7 @@
     "Kosmik": ["apple", "anise"],
     "Wintergreen": ["mint"]
   }},
-  {"brand": "Theo", "flavors": [
+  {"brand": "Theo", "leafType": "dark", "flavors": [
     "App:le",
     "Big Mango",
     "Big Pir",
@@ -4243,7 +4243,7 @@
     "Wild Raspi": ["raspberry", "berry"],
     "Yello Mello": ["melon", "mango", "tropical"]
   }},
-  {"brand": "Theo", "line": "X", "flavors": [
+  {"brand": "Theo", "line": "X", "leafType": "dark", "flavors": [
     "Bone Break",
     "Bu Bu Man:Go",
     "Bun Of A Cinnagun",
@@ -4334,7 +4334,7 @@
     "Red Currant",
     "Wild Strawberry"
   ]},
-  {"brand": "True Passion", "flavors": [
+  {"brand": "True Passion", "leafType": "blonde", "flavors": [
     "Cinderella",
     "Love Story",
     "Okolom Cranberry"
@@ -4353,7 +4353,7 @@
     "Triforce",
     "Watermelon Mint"
   ]},
-  {"brand": "Vulkana", "flavors": [
+  {"brand": "Vulkana", "leafType": "blonde", "flavors": [
     "Bavarian Cream",
     "Bravo Cola",
     "Double Trouble",
@@ -4368,7 +4368,7 @@
     "Yasu Ouzo",
     "Yia Yia's Tsoureki"
   ]},
-  {"brand": "Zomo", "flavors": [
+  {"brand": "Zomo", "leafType": "dark", "flavors": [
     "Acai Cream",
     "Amazemint",
     "Banana Cinnamon",

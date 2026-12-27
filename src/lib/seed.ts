@@ -1,6 +1,8 @@
-import type { AppSettings, Mix, ShishaData, TimerPreset, Tobacco } from '../types/shisha';
+import type { AppSettings, Mix, Routine, ShishaData, TimerPreset, Tobacco } from '../types/shisha';
 
 const nowIso = () => new Date().toISOString();
+/** Defaults and samples count as old, so on a new device they never win over synced data. */
+export const UNTOUCHED = new Date(0).toISOString();
 
 export function createDefaultSettings(): AppSettings {
   return {
@@ -10,6 +12,17 @@ export function createDefaultSettings(): AppSettings {
     alarmTone: 'classic',
     alarmVolume: 0.85,
     keepScreenAwake: true,
+    speakAlarms: false,
+    speechLanguage: 'en-US',
+    ratingScale: 'ten',
+    bowls: [],
+    hiddenBowlTypes: [],
+    leafPreference: 'all',
+    lastBowlGrams: 18,
+    sessionTimerId: '',
+    defaultRoutineId: '',
+    currency: 'Kč',
+    staleAfterDays: 90,
     autoSyncEnabled: false,
     syncProvider: 'none',
     webdav: {
@@ -22,12 +35,11 @@ export function createDefaultSettings(): AppSettings {
       clientId: '',
       fileName: 'shisha-diary.json',
     },
-    updatedAt: nowIso(),
+    updatedAt: UNTOUCHED,
   };
 }
 
 export function createDefaultTimerPresets(): TimerPreset[] {
-  const ts = nowIso();
   return [
     {
       id: 'preset-full-session-chain',
@@ -62,25 +74,47 @@ export function createDefaultTimerPresets(): TimerPreset[] {
           ],
         },
       ],
-      updatedAt: ts,
+      updatedAt: UNTOUCHED,
+    },
+    {
+      id: 'preset-endless-coals',
+      name: 'Endless Coals (prepare, heat, repeat)',
+      steps: [
+        {
+          id: 'step-prepare-coals-60',
+          label: 'Prepare more coals',
+          durationSeconds: 60 * 60,
+          loop: false,
+          nextSteps: [
+            {
+              id: 'step-heat-new-coals-15',
+              label: 'Heat the new coals',
+              durationSeconds: 15 * 60,
+              loop: false,
+              backTo: 'step-prepare-coals-60',
+            },
+          ],
+        },
+      ],
+      updatedAt: UNTOUCHED,
     },
     {
       id: 'preset-ashing-15',
       name: 'Ash & Flip Coals (15m loop)',
       steps: [{ id: 'step-ash-15-solo', label: 'Ash & Flip Coals', durationSeconds: 15 * 60, loop: true }],
-      updatedAt: ts,
+      updatedAt: UNTOUCHED,
     },
     {
       id: 'preset-heatup-coals',
       name: 'Coal Burner Heat-up (17m)',
       steps: [{ id: 'step-heat-solo', label: 'Coal Burner Heat-up', durationSeconds: 17 * 60, loop: false }],
-      updatedAt: ts,
+      updatedAt: UNTOUCHED,
     },
     {
       id: 'preset-ashing-12',
       name: 'Ash & Flip Coals (12m loop)',
       steps: [{ id: 'step-ash-12', label: 'Ash & Flip Coals', durationSeconds: 12 * 60, loop: true }],
-      updatedAt: ts,
+      updatedAt: UNTOUCHED,
     },
   ];
 }
@@ -101,7 +135,7 @@ export function createSampleTobaccos(): Tobacco[] {
       inStash: true,
       grams: 95,
       createdAt: ts,
-      updatedAt: ts,
+      updatedAt: UNTOUCHED,
     },
     {
       id: 'tob-darkside-supernova',
@@ -117,7 +151,7 @@ export function createSampleTobaccos(): Tobacco[] {
       inStash: true,
       grams: 45,
       createdAt: ts,
-      updatedAt: ts,
+      updatedAt: UNTOUCHED,
     },
     {
       id: 'tob-element-citrus',
@@ -133,7 +167,7 @@ export function createSampleTobaccos(): Tobacco[] {
       inStash: true,
       grams: 60,
       createdAt: ts,
-      updatedAt: ts,
+      updatedAt: UNTOUCHED,
     },
     {
       id: 'tob-tangiers-canemint',
@@ -149,7 +183,7 @@ export function createSampleTobaccos(): Tobacco[] {
       inStash: false,
       grams: 0,
       createdAt: ts,
-      updatedAt: ts,
+      updatedAt: UNTOUCHED,
     },
   ];
 }
@@ -187,7 +221,27 @@ export function createSampleMixes(): Mix[] {
       pack: 'Fluff',
       coals: '3x 26mm',
       createdAt: ts,
-      updatedAt: ts,
+      updatedAt: UNTOUCHED,
+    },
+  ];
+}
+
+export function createDefaultRoutines(): Routine[] {
+  return [
+    {
+      id: 'routine-default',
+      name: 'Prepare a hookah',
+      steps: [
+        { id: 'routine-water', label: 'Rinse the base and fill it with fresh water', action: 'check' },
+        { id: 'routine-coals', label: 'Put the coals on the burner', action: 'timer', timerId: 'preset-heatup-coals' },
+        { id: 'routine-pick', label: 'Pick what to smoke', action: 'gamba' },
+        { id: 'routine-pack', label: 'Pack the bowl', action: 'pack' },
+        { id: 'routine-cover', label: 'Put on the foil or HMD', action: 'check' },
+        { id: 'routine-air', label: 'Put it together and check the airflow', action: 'check' },
+        { id: 'routine-heat', label: 'Put the coals on and start ashing', action: 'timer', timerId: 'preset-ashing-15' },
+        { id: 'routine-log', label: 'Write down the session', action: 'session' },
+      ],
+      updatedAt: UNTOUCHED,
     },
   ];
 }
@@ -198,6 +252,8 @@ export function createInitialData(includeSamples = true): ShishaData {
     tobaccos: includeSamples ? createSampleTobaccos() : [],
     mixes: includeSamples ? createSampleMixes() : [],
     timerPresets: createDefaultTimerPresets(),
+    sessions: [],
+    routines: createDefaultRoutines(),
     settings: createDefaultSettings(),
   };
 }

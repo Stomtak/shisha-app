@@ -1,5 +1,15 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
 import { alarmEngine } from '../lib/alarm';
+import { stepsAfter } from '../lib/timerChain';
+import { offerUndo } from '../lib/undo';
 import type { TimerPreset, TimerStep } from '../types/shisha';
 import { useShishaStore } from './useShishaStore';
 
@@ -9,6 +19,12 @@ export interface ActiveTimer {
   id: string;
   presetName?: string;
   step: TimerStep;
+  /** The whole chain, needed to go back to an earlier step. Missing on timers saved by older versions. */
+  chain?: TimerStep[];
+  /** Shared by all timers that came from the same start of a preset */
+  runId?: string;
+  /** How many times each step of the run has started, by step id. The same on all its timers. */
+  rounds?: Record<string, number>;
   durationSeconds: number;
   remainingSeconds: number;
   endsAt: number | null; // epoch ms when running
@@ -16,7 +32,28 @@ export interface ActiveTimer {
   status: 'running' | 'paused' | 'ringing';
   round: number;
   spawnedBranches: boolean;
+  /** What "Done" replaced with this timer, so that it can be taken back */
+  undo?: {
+    /** The same on everything that one "Done" started */
+    group: string;
+    /** The confirmed timer first, then others it replaced */
+    before: ActiveTimer[];
+  };
 }
+
+const DOUBLE_CLICK_MS = 450;
+
+/** How many steps back can be taken. Each one is stored inside the next. */
+const MAX_UNDO = 5;
+
+const limitUndo = (t: ActiveTimer, depth: number): ActiveTimer => {
+  if (!t.undo) return t;
+  if (depth <= 0) return { ...t, undo: undefined };
+  return {
+    ...t,
+    undo: { ...t.undo, before: t.undo.before.map((b) => limitUndo(b, depth - 1)) },
+  };
+};
 
 export function reconcileTimersAt(timers: ActiveTimer[], now: number): ActiveTimer[] {
   let changed = false;
@@ -53,7 +90,10 @@ export function loadPersistedTimers(now = Date.now()): ActiveTimer[] {
       (t): t is ActiveTimer =>
         Boolean(t && typeof t.id === 'string' && t.step && typeof t.step.label === 'string'),
     );
-    return reconcileTimersAt(valid, now);
+    return reconcileTimersAt(
+      valid.map((t) => (t.chain && !Array.isArray(t.chain) ? { ...t, chain: undefined } : t)),
+      now,
+    );
   } catch {
     return [];
   }
@@ -72,32 +112,175 @@ function savePersistedTimers(timers: ActiveTimer[]): void {
   }
 }
 
-function makeActiveFromStep(step: TimerStep, presetName?: string, now = Date.now()): ActiveTimer {
+function makeActive(
+  step: TimerStep,
+  run: Pick<ActiveTimer, 'presetName' | 'chain' | 'runId' | 'rounds'>,
+  now: number,
+): ActiveTimer {
   const dur = Math.max(5, Math.round(step.durationSeconds));
   return {
+    ...run,
     id: crypto.randomUUID(),
-    presetName,
     step,
     durationSeconds: dur,
     remainingSeconds: dur,
     endsAt: now + dur * 1000,
     finishedAt: null,
     status: 'running',
-    round: 1,
+    round: run.rounds?.[step.id] ?? 1,
     spawnedBranches: false,
   };
+}
+
+/** Starts the first steps of a chain. */
+export function startChain(chain: TimerStep[], now: number, presetName?: string): ActiveTimer[] {
+  const rounds = Object.fromEntries(chain.map((step) => [step.id, 1]));
+  const run = { presetName, chain, runId: crypto.randomUUID(), rounds };
+  return chain.map((step) => makeActive(step, run, now));
+}
+
+/** The steps that start once this timer is confirmed, not counting its own repeat. */
+export function upcomingSteps(timer: ActiveTimer): TimerStep[] {
+  // A repeating timer starts its next steps only after the first round
+  if (timer.spawnedBranches) return [];
+  if (timer.step.loop) return timer.step.nextSteps ?? [];
+  return stepsAfter(timer.step, timer.chain ?? [timer.step]);
+}
+
+/** The earlier step this timer goes back to, if any. */
+export function backStep(timer: ActiveTimer): TimerStep | undefined {
+  if (timer.step.loop || !timer.step.backTo) return undefined;
+  return upcomingSteps(timer).find((s) => s.id === timer.step.backTo);
+}
+
+export function doneLabel(timer: ActiveTimer): string {
+  const back = backStep(timer);
+  const next = upcomingSteps(timer).filter((s) => s !== back);
+  const parts: string[] = [];
+  if (timer.step.loop) parts.push(`round ${timer.round + 1}`);
+  if (back) parts.push(`back to ${back.label}`);
+  if (next.length === 1) parts.push(`start ${next[0].label}`);
+  if (next.length > 1) parts.push(`start ${next.length} timers`);
+  return parts.length > 0 ? `Done, ${parts.join(' and ')}` : 'Done';
+}
+
+function advance(timers: ActiveTimer[], target: ActiveTimer, repeat: boolean, now: number) {
+  const starting = upcomingSteps(target);
+  const sameRun = (t: ActiveTimer) => t.runId !== undefined && t.runId === target.runId;
+
+  const rounds = { ...(target.rounds ?? { [target.step.id]: target.round }) };
+  for (const step of starting) rounds[step.id] = (rounds[step.id] ?? 0) + 1;
+  if (repeat) rounds[target.step.id] = target.round + 1;
+
+  const run = {
+    presetName: target.presetName,
+    chain: target.chain,
+    runId: target.runId ?? crypto.randomUUID(),
+    rounds,
+  };
+  // A step that comes round again restarts its timer. Otherwise an endless chain
+  // would add one more copy of every repeating step in each round.
+  const replaced = timers.filter(
+    (t) => t.id !== target.id && sameRun(t) && starting.some((step) => step.id === t.step.id),
+  );
+  const undo = {
+    group: crypto.randomUUID(),
+    before: [target, ...replaced].map((t) => limitUndo(t, MAX_UNDO - 1)),
+  };
+  const started = starting.map((step) => ({ ...makeActive(step, run, now), undo }));
+
+  return timers.flatMap((t): ActiveTimer[] => {
+    if (t.id === target.id) {
+      if (!repeat) return started;
+      const again: ActiveTimer = {
+        ...t,
+        ...run,
+        remainingSeconds: t.durationSeconds,
+        endsAt: now + t.durationSeconds * 1000,
+        finishedAt: null,
+        status: 'running',
+        round: t.round + 1,
+        spawnedBranches: t.spawnedBranches || started.length > 0,
+        undo,
+      };
+      return [again, ...started];
+    }
+    if (!sameRun(t)) return [t];
+    if (replaced.includes(t)) return [];
+    return [{ ...t, rounds }];
+  });
+}
+
+/** "Done", also before the time is up. */
+export function acknowledgeAt(timers: ActiveTimer[], id: string, now: number): ActiveTimer[] {
+  const target = timers.find((t) => t.id === id);
+  if (!target) return timers;
+  return advance(timers, target, target.step.loop, now);
+}
+
+/** Takes back the "Done" that started this timer, with everything that followed from it. */
+export function revertAt(timers: ActiveTimer[], id: string, now: number): ActiveTimer[] {
+  const from = timers.find((t) => t.id === id);
+  if (!from?.undo) return timers;
+  const { group, before } = from.undo;
+  const [target] = before;
+  const cameFrom = (t: ActiveTimer): boolean =>
+    t.undo !== undefined && (t.undo.group === group || t.undo.before.some(cameFrom));
+
+  const at = timers.findIndex(cameFrom);
+  const kept = timers
+    .filter((t) => !cameFrom(t))
+    .map((t) => {
+      if (t.runId === undefined || t.runId !== from.runId || !t.rounds) return t;
+      // The steps that never happened don't count as rounds
+      return { ...t, rounds: { ...t.rounds, ...target.rounds } };
+    });
+  const index = timers.slice(0, at).filter((t) => !cameFrom(t)).length;
+  // Their clocks went on, so one that has ended since then rings
+  return reconcileTimersAt([...kept.slice(0, index), ...before, ...kept.slice(index)], now);
+}
+
+/** "Next" on a timer that has not finished yet. */
+export function skipAheadAt(timers: ActiveTimer[], id: string, now: number): ActiveTimer[] {
+  const target = timers.find((t) => t.id === id);
+  if (!target || upcomingSteps(target).length === 0) return timers;
+  return advance(timers, target, false, now);
+}
+
+/** Copies steps under new ids. Links back to an earlier step point to the copy. */
+export function cloneSteps(steps: TimerStep[]): TimerStep[] {
+  const newIds = new Map<string, string>();
+  const collect = (list: TimerStep[]) => {
+    for (const s of list) {
+      newIds.set(s.id, crypto.randomUUID());
+      collect(s.nextSteps ?? []);
+    }
+  };
+  collect(steps);
+  const copy = (list: TimerStep[]): TimerStep[] =>
+    list.map((s) => ({
+      ...s,
+      id: newIds.get(s.id)!,
+      backTo: s.backTo && newIds.get(s.backTo),
+      ...(s.nextSteps ? { nextSteps: copy(s.nextSteps) } : {}),
+    }));
+  return copy(steps);
 }
 
 interface TimerContextValue {
   timers: ActiveTimer[];
   ringingTimers: ActiveTimer[];
   wakeLockActive: boolean;
-  startFromPreset: (preset: TimerPreset) => void;
+  startFromPreset: (preset: Pick<TimerPreset, 'name' | 'steps'> & Partial<TimerPreset>) => string;
+  /** Removes everything one start of a preset has running. */
+  stopRun: (runId: string) => void;
   startCustom: (name: string, durationSeconds: number, loop: boolean) => void;
   pauseTimer: (id: string) => void;
   resumeTimer: (id: string) => void;
   adjustTimerSeconds: (id: string, deltaSeconds: number) => void;
   acknowledgeTimer: (id: string) => void;
+  /** Goes back to the step before this timer. Only for timers with `undo`. */
+  revertTimer: (id: string) => void;
   triggerNextSteps: (id: string) => void;
   dismissTimer: (id: string) => void;
   resetTimer: (id: string) => void;
@@ -155,27 +338,37 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
   const ringingTimers = timers.filter((t) => t.status === 'ringing');
   const hasActiveTimers = timers.some((t) => t.status === 'running' || t.status === 'ringing');
 
-  useEffect(() => {
-    if (ringingTimers.length > 0) {
-      const title = ringingTimers
-        .map((t) => `${t.step.label} (Round ${t.round})`)
-        .join(', ');
-      alarmEngine.startRinging(
-        settingsRef.current.alarmTone,
-        settingsRef.current.alarmVolume,
-        title,
-      );
-      const unlockOnGesture = () => alarmEngine.unlock();
-      window.addEventListener('pointerdown', unlockOnGesture, { once: true });
-      return () => {
-        window.removeEventListener('pointerdown', unlockOnGesture);
-      };
-    }
-    alarmEngine.stopRinging();
-    return undefined;
-  }, [ringingTimers.length]);
+  // Done and Stop silence everything at once, then whatever still rings starts again
+  const [ringRestarts, restartRinging] = useReducer((n: number) => n + 1, 0);
+  const ringingRef = useRef(ringingTimers);
+  ringingRef.current = ringingTimers;
+  const ringingKey = ringingTimers.map((t) => `${t.id}:${t.round}`).join('|');
 
-  useEffect(() => () => alarmEngine.stopRinging(), []);
+  useEffect(() => {
+    if (!ringingKey) {
+      alarmEngine.stopRinging();
+      return undefined;
+    }
+    const ringing = ringingRef.current;
+    const { alarmTone, alarmVolume, speakAlarms, speechLanguage } = settingsRef.current;
+    alarmEngine.startRinging({
+      tones: ringing.map((t) => t.step.tone ?? alarmTone),
+      volume: alarmVolume,
+      title: ringing.map((t) => `${t.step.label} (Round ${t.round})`).join(', '),
+      speech: speakAlarms
+        ? { text: ringing.map((t) => t.step.label).join('. '), language: speechLanguage }
+        : undefined,
+    });
+    const unlockOnGesture = () => alarmEngine.unlock();
+    window.addEventListener('pointerdown', unlockOnGesture, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockOnGesture);
+      alarmEngine.stopRinging();
+    };
+  }, [ringingKey, ringRestarts]);
+
+  // Have the user's own sound decoded before the first alarm needs it
+  useEffect(() => void alarmEngine.loadCustomSound(), []);
 
   useEffect(() => {
     let active = true;
@@ -200,22 +393,29 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
     };
   }, [hasActiveTimers, data.settings.keepScreenAwake]);
 
-  const startFromPreset = useCallback((preset: TimerPreset) => {
+  const startFromPreset: TimerContextValue['startFromPreset'] = useCallback((preset) => {
     alarmEngine.unlock();
     const roots: TimerStep[] =
       preset.steps && preset.steps.length > 0
         ? preset.steps
         : [
             {
-              id: `${preset.id}-s1`,
+              id: crypto.randomUUID(),
               label: preset.name,
               durationSeconds: Math.max(5, preset.durationSeconds ?? 15 * 60),
               loop: Boolean(preset.autoRestartOnAck),
             },
           ];
     const now = Date.now();
-    const spawned = roots.map((step) => makeActiveFromStep(step, preset.name, now));
+    const spawned = startChain(roots, now, preset.name);
     setTimers((prev) => [...spawned, ...prev]);
+    return spawned[0]?.runId ?? '';
+  }, []);
+
+  const stopRun = useCallback((runId: string) => {
+    alarmEngine.stopRinging();
+    setTimers((prev) => prev.filter((t) => t.runId !== runId));
+    restartRinging();
   }, []);
 
   const startCustom = useCallback((name: string, durationSeconds: number, loop: boolean) => {
@@ -226,7 +426,8 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
       durationSeconds: Math.max(5, Math.round(durationSeconds)),
       loop,
     };
-    setTimers((prev) => [makeActiveFromStep(step), ...prev]);
+    const spawned = startChain([step], Date.now());
+    setTimers((prev) => [...spawned, ...prev]);
   }, []);
 
   const pauseTimer = useCallback((id: string) => {
@@ -266,60 +467,57 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
     );
   }, []);
 
+  /** Brings a finished or removed timer back. Its clock went on in the meantime. */
+  const putBack = (timer: ActiveTimer) =>
+    setTimers((prev) =>
+      prev.some((t) => t.id === timer.id) ? prev : reconcileTimersAt([timer, ...prev], Date.now()),
+    );
+
+  const lastClickRef = useRef(-Infinity);
+  /** The next timer slides under the pointer. The second half of a double click must not hit it. */
+  const isDoubleClick = () => {
+    const now = performance.now();
+    if (now - lastClickRef.current < DOUBLE_CLICK_MS) return true;
+    lastClickRef.current = now;
+    return false;
+  };
+
   const acknowledgeTimer = useCallback((id: string) => {
+    const now = Date.now();
+    const target = timersRef.current.find((t) => t.id === id);
+    if (isDoubleClick()) return;
+
+    alarmEngine.stopRinging();
+    alarmEngine.unlock();
+    setTimers((prev) => acknowledgeAt(prev, id, now));
+    restartRinging();
+    // Nothing follows that could carry the way back
+    if (target && !target.step.loop && upcomingSteps(target).length === 0) {
+      offerUndo(`${target.step.label} done`, () => putBack(target));
+    }
+  }, []);
+
+  const revertTimer = useCallback((id: string) => {
     alarmEngine.stopRinging();
     alarmEngine.unlock();
     const now = Date.now();
-    setTimers((prev) => {
-      const idx = prev.findIndex((t) => t.id === id);
-      if (idx === -1) return prev;
-      const target = prev[idx];
-      const children = target.step.nextSteps ?? [];
-      const spawned =
-        !target.spawnedBranches && children.length > 0
-          ? children.map((child) => makeActiveFromStep(child, target.presetName, now))
-          : [];
-
-      const nextList = [...prev];
-      if (target.step.loop) {
-        nextList[idx] = {
-          ...target,
-          remainingSeconds: target.durationSeconds,
-          endsAt: now + target.durationSeconds * 1000,
-          finishedAt: null,
-          status: 'running',
-          round: target.round + 1,
-          spawnedBranches: target.spawnedBranches || spawned.length > 0,
-        };
-        if (spawned.length > 0) {
-          nextList.splice(idx + 1, 0, ...spawned);
-        }
-      } else {
-        nextList.splice(idx, 1, ...spawned);
-      }
-      return nextList;
-    });
+    setTimers((prev) => revertAt(prev, id, now));
+    restartRinging();
   }, []);
 
   const triggerNextSteps = useCallback((id: string) => {
     alarmEngine.unlock();
     const now = Date.now();
-    setTimers((prev) => {
-      const idx = prev.findIndex((t) => t.id === id);
-      if (idx === -1) return prev;
-      const target = prev[idx];
-      const children = target.step.nextSteps ?? [];
-      if (children.length === 0) return prev;
-      const spawned = children.map((child) => makeActiveFromStep(child, target.presetName, now));
-      const nextList = [...prev];
-      nextList.splice(idx, 1, ...spawned);
-      return nextList;
-    });
+    setTimers((prev) => skipAheadAt(prev, id, now));
   }, []);
 
   const dismissTimer = useCallback((id: string) => {
+    if (isDoubleClick()) return;
+    const target = timersRef.current.find((t) => t.id === id);
     alarmEngine.stopRinging();
     setTimers((prev) => prev.filter((t) => t.id !== id));
+    restartRinging();
+    if (target) offerUndo(`${target.step.label} stopped`, () => putBack(target));
   }, []);
 
   const resetTimer = useCallback((id: string) => {
@@ -347,11 +545,13 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
         ringingTimers,
         wakeLockActive,
         startFromPreset,
+        stopRun,
         startCustom,
         pauseTimer,
         resumeTimer,
         adjustTimerSeconds,
         acknowledgeTimer,
+        revertTimer,
         triggerNextSteps,
         dismissTimer,
         resetTimer,

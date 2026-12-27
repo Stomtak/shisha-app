@@ -1,10 +1,14 @@
 import { Dices, FlaskConical, Leaf, Plus, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { otherNames } from '../lib/aliases';
 import { checkMixAvailability, isTobaccoInStash } from '../lib/stash';
+import { matchesWords, searchWords } from '../lib/textMatch';
 import { useShishaStore } from '../store/useShishaStore';
 import type { Mix, Tobacco } from '../types/shisha';
 import { MixCard } from './MixesView';
 import { MixModal } from './MixModal';
+import { PrepareHookah } from './PrepareHookah';
+import { RunningTimers } from './RunningTimers';
 import { SuggestModal } from './SuggestModal';
 import { TobaccoCard } from './TobaccosView';
 import { TobaccoModal } from './TobaccoModal';
@@ -13,10 +17,18 @@ type UnifiedEntry =
   | { kind: 'tobacco'; item: Tobacco; rating: number; updatedAt: string }
   | { kind: 'mix'; item: Mix; rating: number; updatedAt: string };
 
+const namesOf = (x: { brand: string; flavor: string }) => [
+  x.brand,
+  x.flavor,
+  ...otherNames(x.brand, x.flavor),
+];
+
 export function CatalogView() {
   const { data, upsertTobacco, upsertMix } = useShishaStore();
   const [search, setSearch] = useState('');
   const [availableOnly, setAvailableOnly] = useState(false);
+  /** Keeps a mix visible after its last grams were taken, so Undo stays within reach */
+  const [takenId, setTakenId] = useState<string | null>(null);
   const [kindFilter, setKindFilter] = useState<'all' | 'tobacco' | 'mix'>('all');
   const [editingTobacco, setEditingTobacco] = useState<Tobacco | null | undefined>(undefined);
   const [editingMix, setEditingMix] = useState<Mix | null | undefined>(undefined);
@@ -26,24 +38,14 @@ export function CatalogView() {
   const mode = data.settings.stashMode;
 
   const entries = useMemo<UnifiedEntry[]>(() => {
-    const q = search.trim().toLowerCase();
+    const words = searchWords(search);
     const list: UnifiedEntry[] = [];
 
     if (kindFilter !== 'mix') {
       for (const t of data.tobaccos) {
         if (t.deleted) continue;
-        if (availableOnly && !isTobaccoInStash(t, mode)) continue;
-        if (
-          q &&
-          !(
-            t.brand.toLowerCase().includes(q) ||
-            t.flavor.toLowerCase().includes(q) ||
-            t.notes.toLowerCase().includes(q) ||
-            t.tags.some((tag) => tag.toLowerCase().includes(q))
-          )
-        ) {
-          continue;
-        }
+        if (availableOnly && (t.wishlist || !isTobaccoInStash(t, mode))) continue;
+        if (!matchesWords(words, [...namesOf(t), t.line, t.notes, ...t.tags])) continue;
         list.push({ kind: 'tobacco', item: t, rating: t.rating, updatedAt: t.updatedAt });
       }
     }
@@ -51,29 +53,30 @@ export function CatalogView() {
     if (kindFilter !== 'tobacco') {
       for (const m of data.mixes) {
         if (m.deleted) continue;
-        if (availableOnly && !checkMixAvailability(m, data.tobaccos, mode).makeable) continue;
         if (
-          q &&
-          !(
-            m.name.toLowerCase().includes(q) ||
-            m.notes.toLowerCase().includes(q) ||
-            m.tags.some((tag) => tag.toLowerCase().includes(q)) ||
-            m.ingredients.some(
-              (i) => i.brand.toLowerCase().includes(q) || i.flavor.toLowerCase().includes(q),
-            )
-          )
+          availableOnly &&
+          m.id !== takenId &&
+          !checkMixAvailability(m, data.tobaccos, mode).makeable
         ) {
           continue;
         }
+        if (!matchesWords(words, [m.name, m.notes, ...m.tags, ...m.ingredients.flatMap(namesOf)])) continue;
         list.push({ kind: 'mix', item: m, rating: m.rating, updatedAt: m.updatedAt });
       }
     }
 
-    return list.sort((a, b) => b.rating - a.rating || b.updatedAt.localeCompare(a.updatedAt));
-  }, [availableOnly, data.mixes, data.tobaccos, kindFilter, mode, search]);
+    return list.sort(
+      (a, b) =>
+        Number(b.item.pinned ?? false) - Number(a.item.pinned ?? false) ||
+        b.rating - a.rating ||
+        b.updatedAt.localeCompare(a.updatedAt),
+    );
+  }, [availableOnly, data.mixes, data.tobaccos, kindFilter, mode, search, takenId]);
 
   return (
     <div className="space-y-4">
+      <PrepareHookah />
+      <RunningTimers />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-zinc-100">All Tobaccos &amp; Mixes</h1>
@@ -136,7 +139,10 @@ export function CatalogView() {
 
         <button
           type="button"
-          onClick={() => setAvailableOnly((v) => !v)}
+          onClick={() => {
+            setTakenId(null);
+            setAvailableOnly((v) => !v);
+          }}
           className={`rounded-xl border px-3 py-2 text-xs font-medium transition ${
             availableOnly
               ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
@@ -164,6 +170,7 @@ export function CatalogView() {
               <MixCard
                 key={`m-${entry.item.id}`}
                 mix={entry.item}
+                onTaken={() => setTakenId(entry.item.id)}
                 onEdit={(m) => setEditingMix(m)}
               />
             ),

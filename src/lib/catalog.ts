@@ -1,4 +1,8 @@
 import type { LeafType, Tobacco } from '../types/shisha';
+import { flavorKey, otherNames } from './aliases';
+import { searchKey } from './searchKey';
+
+export { searchKey };
 
 /** One product line in src/data/tobaccos.json */
 export interface CatalogLine {
@@ -16,6 +20,8 @@ export interface CatalogFlavor {
   line?: string;
   leafType?: LeafType;
   tags: string[];
+  /** Names the same flavor is sold under elsewhere */
+  otherNames: string[];
 }
 
 export interface Catalog {
@@ -38,33 +44,39 @@ export function loadCatalogLines(): Promise<CatalogLine[]> {
   return pending;
 }
 
-/** Lowercase without accents or punctuation, so "mg assi" finds "MG Assi" and "jagr" finds "Jägr". */
-export function searchKey(text: string): string {
-  return text
-    .normalize('NFKD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim();
-}
-
 /** The built-in list plus everything already in the user's diary. */
 export function buildCatalog(lines: CatalogLine[], own: Tobacco[]): Catalog {
   const flavors: CatalogFlavor[] = [];
   const known = new Set<string>();
+  // "Bnpapa" may be described where "Bananapapa" isn't, and the other way round
+  const tagsByKey = new Map<string, string[]>();
+  for (const { brand, tags } of lines) {
+    for (const [flavor, known] of Object.entries(tags ?? {})) {
+      const key = flavorKey(brand, flavor);
+      if (!tagsByKey.has(key)) tagsByKey.set(key, known);
+    }
+  }
   const brands = new Map<string, string>();
   for (const { brand, line, leafType, flavors: names, tags } of lines) {
     brands.set(searchKey(brand), brand);
     for (const flavor of names) {
-      flavors.push({ brand, flavor, line, leafType, tags: tags?.[flavor] ?? [] });
-      known.add(`${searchKey(brand)}::${searchKey(flavor)}`);
+      const key = flavorKey(brand, flavor);
+      flavors.push({
+        brand,
+        flavor,
+        line,
+        leafType,
+        tags: tags?.[flavor] ?? tagsByKey.get(key) ?? [],
+        otherNames: otherNames(brand, flavor),
+      });
+      known.add(key);
     }
   }
   for (const t of own) {
     if (t.deleted) continue;
     const brandKey = searchKey(t.brand);
     if (!brands.has(brandKey)) brands.set(brandKey, t.brand);
-    const key = `${brandKey}::${searchKey(t.flavor)}`;
+    const key = flavorKey(t.brand, t.flavor);
     if (known.has(key)) continue;
     known.add(key);
     flavors.push({
@@ -73,6 +85,7 @@ export function buildCatalog(lines: CatalogLine[], own: Tobacco[]): Catalog {
       line: t.line,
       leafType: t.leafType,
       tags: t.tags,
+      otherNames: otherNames(t.brand, t.flavor),
     });
   }
   return { brands: [...brands.values()].sort((a, b) => a.localeCompare(b)), flavors };
@@ -89,11 +102,19 @@ function matchScore(text: string, query: string): number | null {
   return null;
 }
 
-function best<T>(items: T[], textOf: (item: T) => string, query: string, limit: number): T[] {
+function best<T>(
+  items: T[],
+  textOf: (item: T) => string,
+  query: string,
+  limit: number,
+  alsoKnownAs: (item: T) => string[] = () => [],
+): T[] {
   const scored: Array<{ item: T; score: number }> = [];
   for (const item of items) {
-    const score = matchScore(textOf(item), query);
-    if (score !== null) scored.push({ item, score });
+    const scores = [textOf(item), ...alsoKnownAs(item)]
+      .map((text) => matchScore(text, query))
+      .filter((score) => score !== null);
+    if (scores.length > 0) scored.push({ item, score: Math.min(...scores) });
   }
   return scored
     .sort((a, b) => a.score - b.score || textOf(a.item).localeCompare(textOf(b.item)))
@@ -121,11 +142,11 @@ export function searchFlavors(
   const ofBrand = brandKey ? catalog.flavors.filter((f) => searchKey(f.brand) === brandKey) : [];
   if (ofBrand.length > 0) {
     return query
-      ? best(ofBrand, (f) => f.flavor, query, limit)
+      ? best(ofBrand, (f) => f.flavor, query, limit, (f) => f.otherNames)
       : [...ofBrand].sort((a, b) => a.flavor.localeCompare(b.flavor)).slice(0, limit);
   }
   if (!query) return [];
-  const byFlavor = best(catalog.flavors, (f) => f.flavor, query, limit);
+  const byFlavor = best(catalog.flavors, (f) => f.flavor, query, limit, (f) => f.otherNames);
   if (byFlavor.length > 0) return byFlavor;
   return best(catalog.flavors, (f) => `${f.brand} ${f.line ?? ''} ${f.flavor}`, query, limit);
 }
@@ -201,13 +222,24 @@ const TAG_RULES: Array<[words: RegExp, tags: string[]]> = [
   [/\bsweet\b/, ['sweet']],
 ];
 
+/** Searching the whole list by taste asks for the same few thousand names every time */
+const guessed = new Map<string, string[]>();
+
 /** Tags that a name or short description gives away. Names like "Pinkman" give none. */
 export function guessTags(text: string): string[] {
-  const key = searchKey(text);
-  return [...new Set(TAG_RULES.flatMap(([words, tags]) => (words.test(key) ? tags : [])))];
+  let tags = guessed.get(text);
+  if (!tags) {
+    const key = searchKey(text);
+    tags = [...new Set(TAG_RULES.flatMap(([words, tags]) => (words.test(key) ? tags : [])))];
+    if (guessed.size >= 10_000) guessed.clear();
+    guessed.set(text, tags);
+  }
+  return [...tags];
 }
 
-/** Known tastes of a listed flavor first, then whatever its name adds. */
-export function tagsFor(flavor: CatalogFlavor): string[] {
-  return [...new Set([...flavor.tags, ...guessTags(flavor.flavor)])];
+/** Known tastes of a listed flavor first, then whatever its names add. */
+export function tagsFor(flavor: Pick<CatalogFlavor, 'flavor' | 'tags' | 'otherNames'>): string[] {
+  return [
+    ...new Set([...flavor.tags, ...[flavor.flavor, ...flavor.otherNames].flatMap(guessTags)]),
+  ];
 }

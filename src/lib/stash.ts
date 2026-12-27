@@ -1,3 +1,4 @@
+import { flavorKey } from './aliases';
 import type { Mix, MixIngredient, StashMode, Tobacco } from '../types/shisha';
 
 export function isTobaccoInStash(tobacco: Tobacco, mode: StashMode): boolean {
@@ -22,14 +23,10 @@ export function findMatchingTobacco(
     const byId = tobaccos.find((t) => !t.deleted && t.id === ingredient.tobaccoId);
     if (byId) return byId;
   }
-  const b = ingredient.brand.trim().toLowerCase();
-  const f = ingredient.flavor.trim().toLowerCase();
-  return tobaccos.find(
-    (t) =>
-      !t.deleted &&
-      t.brand.trim().toLowerCase() === b &&
-      t.flavor.trim().toLowerCase() === f,
-  );
+  const key = flavorKey(ingredient.brand, ingredient.flavor);
+  const same = tobaccos.filter((t) => !t.deleted && flavorKey(t.brand, t.flavor) === key);
+  // Two lines or two names of one flavor: the pack that is there beats the empty one
+  return same.find((t) => t.inStash || t.grams > 0) ?? same[0];
 }
 
 export interface MixAvailability {

@@ -1,8 +1,12 @@
 import { Bot, Check, Copy, RotateCcw, Sliders } from 'lucide-react';
 import { useState } from 'react';
-import { alarmEngine } from '../lib/alarm';
 import { useShishaStore } from '../store/useShishaStore';
-import type { AlarmTone, StashMode } from '../types/shisha';
+import type { StashMode } from '../types/shisha';
+import { SettingsAlarm } from './SettingsAlarm';
+import { SettingsNumberField } from './SettingsNumberField';
+import { SettingsLeaf } from './SettingsPreferences';
+import { SettingsRatingScale } from './SettingsRatingScale';
+import { SettingsBowls, SettingsPrices } from './SettingsStock';
 
 const MCP_SNIPPET = `{
   "mcpServers": {
@@ -31,7 +35,7 @@ export function SettingsView() {
       <div>
         <h1 className="text-xl font-bold text-zinc-100">Settings</h1>
         <p className="text-xs text-zinc-400">
-          Customize stash tracking, alarm audio, profile, and MCP AI agent integration
+          Stash, ratings, bowls, alarm, profile and access for AI agents
         </p>
       </div>
 
@@ -81,85 +85,35 @@ export function SettingsView() {
         </div>
 
         {settings.stashMode === 'grams' && (
-          <div className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-950 p-3">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
             <span className="text-xs text-zinc-300">Low-stock warning threshold (grams)</span>
-            <input
-              type="number"
-              min={5}
-              max={500}
-              step={5}
+            <SettingsNumberField
+              label="Low-stock warning threshold in grams"
               value={settings.lowStockGrams}
-              onChange={(e) => updateSettings({ lowStockGrams: Math.max(1, Number(e.target.value)) })}
-              className="w-24 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-right text-xs text-zinc-100"
+              min={1}
+              max={500}
+              onCommit={(lowStockGrams) => updateSettings({ lowStockGrams })}
             />
           </div>
         )}
       </section>
 
-      {/* Profile & Alarm */}
-      <section className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5">
-        <h2 className="text-base font-semibold text-zinc-100">Profile &amp; Alarm</h2>
+      <SettingsLeaf />
+      <SettingsBowls />
+      <SettingsPrices />
+      <SettingsRatingScale />
+      <SettingsAlarm />
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-xs text-zinc-400">Default Export Author Name</label>
-            <input
-              value={settings.authorName}
-              onChange={(e) => updateSettings({ authorName: e.target.value })}
-              placeholder="Your name or nickname"
-              className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs text-zinc-400">Alarm Sound</label>
-            <div className="flex gap-2">
-              <select
-                value={settings.alarmTone}
-                onChange={(e) => updateSettings({ alarmTone: e.target.value as AlarmTone })}
-                className="flex-1 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-              >
-                <option value="classic">Classic Alarm</option>
-                <option value="chime">Bright Chime</option>
-                <option value="pulse">Coal Pulse</option>
-              </select>
-              <button
-                type="button"
-                onClick={() => {
-                  alarmEngine.unlock();
-                  alarmEngine.playPattern(settings.alarmTone, settings.alarmVolume);
-                }}
-                className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
-              >
-                Test
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <div className="mb-1 flex justify-between text-xs text-zinc-400">
-            <span>Alarm Volume</span>
-            <span>{Math.round(settings.alarmVolume * 100)}%</span>
-          </div>
+      {/* Profile */}
+      <section className="space-y-3 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5">
+        <h2 className="text-base font-semibold text-zinc-100">Profile</h2>
+        <label className="block">
+          <span className="mb-1 block text-xs text-zinc-400">Default Export Author Name</span>
           <input
-            type="range"
-            min={0.1}
-            max={1}
-            step={0.05}
-            value={settings.alarmVolume}
-            onChange={(e) => updateSettings({ alarmVolume: Number(e.target.value) })}
-            className="w-full accent-amber-500"
-          />
-        </div>
-
-        <label className="flex cursor-pointer items-center justify-between rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-xs text-zinc-300">
-          <span>Keep screen awake while timers are running (Wake Lock API)</span>
-          <input
-            type="checkbox"
-            checked={settings.keepScreenAwake}
-            onChange={(e) => updateSettings({ keepScreenAwake: e.target.checked })}
-            className="h-4 w-4 accent-amber-500"
+            value={settings.authorName}
+            onChange={(e) => updateSettings({ authorName: e.target.value })}
+            placeholder="Your name or nickname"
+            className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
           />
         </label>
       </section>
@@ -205,7 +159,7 @@ export function SettingsView() {
           <button
             type="button"
             onClick={() => {
-              if (window.confirm('Reset diary with sample tobaccos and mixes?')) resetData(true);
+              if (window.confirm('Replace everything, including your sessions, with sample tobaccos and mixes?')) resetData(true);
             }}
             className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-300 hover:bg-zinc-800"
           >
@@ -214,7 +168,7 @@ export function SettingsView() {
           <button
             type="button"
             onClick={() => {
-              if (window.confirm('Clear all tobaccos and mixes from local storage?')) resetData(false);
+              if (window.confirm('Clear all tobaccos, mixes and sessions from this browser?')) resetData(false);
             }}
             className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-300 hover:bg-rose-500/20"
           >

@@ -3,6 +3,7 @@ import {
   Bell,
   BellRing,
   Check,
+  CornerUpLeft,
   Edit3,
   Flame,
   GitBranch,
@@ -12,20 +13,61 @@ import {
   Plus,
   Repeat,
   RotateCcw,
+  Share2,
   ShieldAlert,
   SkipForward,
   Square,
   Trash2,
+  Undo2,
   Volume2,
 } from 'lucide-react';
 import { useState } from 'react';
 import { alarmEngine } from '../lib/alarm';
+import { offerUndo, onceOnly } from '../lib/undo';
 import { useShishaStore } from '../store/useShishaStore';
-import { countTreeSteps, formatSeconds, useTimers } from '../store/useTimerStore';
+import {
+  backStep,
+  countTreeSteps,
+  doneLabel,
+  formatSeconds,
+  upcomingSteps,
+  useTimers,
+} from '../store/useTimerStore';
 import type { TimerPreset, TimerStep } from '../types/shisha';
+import { decodeTimerLink, encodeTimerLink, findStep } from '../lib/timerChain';
+import { CoalTimerModal } from './CoalTimerModal';
+import { Modal } from './Modal';
 import { TimerPresetModal } from './TimerPresetModal';
 
-function StepTreePreview({ steps, depth = 0 }: { steps: TimerStep[]; depth?: number }) {
+function StepChip({ step, chain }: { step: TimerStep; chain: TimerStep[] }) {
+  const back = !step.loop && step.backTo ? findStep(chain, step.backTo) : undefined;
+  return (
+    <>
+      <span className="inline-flex min-w-0 items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2 py-1 text-zinc-200">
+        <span className="min-w-0 break-words">{step.label}</span>
+        <span className="font-mono text-amber-300">{formatSeconds(step.durationSeconds)}</span>
+        {step.loop && <Repeat className="h-3 w-3 shrink-0 text-emerald-400" aria-label="Repeats" />}
+      </span>
+      {back && (
+        <span className="inline-flex min-w-0 items-center gap-1 rounded-lg bg-emerald-500/15 px-2 py-1 text-emerald-300">
+          <CornerUpLeft className="h-3 w-3 shrink-0" />
+          <span className="min-w-0 break-words">back to {back.label}</span>
+        </span>
+      )}
+    </>
+  );
+}
+
+export function StepTreePreview({
+  steps,
+  chain = steps,
+  depth = 0,
+}: {
+  steps: TimerStep[];
+  /** The whole chain, to name the step a timer goes back to */
+  chain?: TimerStep[];
+  depth?: number;
+}) {
   return (
     <div className={depth > 0 ? 'mt-1.5 ml-3 space-y-1.5 border-l border-zinc-800 pl-2.5' : 'space-y-1.5'}>
       {steps.map((step) => {
@@ -35,39 +77,88 @@ function StepTreePreview({ steps, depth = 0 }: { steps: TimerStep[]; depth?: num
         return (
           <div key={step.id}>
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
-              <span className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2 py-1 text-zinc-200">
-                <span>{step.label}</span>
-                <span className="font-mono text-amber-300">
-                  {formatSeconds(step.durationSeconds)}
-                </span>
-                {step.loop && (
-                  <Repeat className="h-3 w-3 text-emerald-400" aria-label="Repeats on Done" />
-                )}
-              </span>
-
+              <StepChip step={step} chain={chain} />
               {isSingleLinear && (
                 <>
                   <ArrowRight className="h-3.5 w-3.5 text-zinc-600" />
-                  <span className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2 py-1 text-zinc-200">
-                    <span>{children[0].label}</span>
-                    <span className="font-mono text-amber-300">
-                      {formatSeconds(children[0].durationSeconds)}
-                    </span>
-                    {children[0].loop && (
-                      <Repeat className="h-3 w-3 text-emerald-400" aria-label="Repeats on Done" />
-                    )}
-                  </span>
+                  <StepChip step={children[0]} chain={chain} />
                 </>
               )}
             </div>
 
             {children.length > 0 && !isSingleLinear && (
-              <StepTreePreview steps={children} depth={depth + 1} />
+              <StepTreePreview steps={children} chain={chain} depth={depth + 1} />
             )}
           </div>
         );
       })}
     </div>
+  );
+}
+
+function ShareTimerButton({ preset }: { preset: TimerPreset }) {
+  const [done, setDone] = useState('');
+  const [blockedLink, setBlockedLink] = useState('');
+
+  const share = async () => {
+    const link = encodeTimerLink(preset, window.location.origin + window.location.pathname);
+    if (!decodeTimerLink(new URL(link).hash)) {
+      setDone('This chain is too long to share');
+      window.setTimeout(() => setDone(''), 4000);
+      return;
+    }
+    let result = '';
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: preset.name, url: link });
+        result = 'Shared';
+      } catch (err) {
+        // The user closed the share sheet
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+      }
+    }
+    if (!result) {
+      try {
+        await navigator.clipboard.writeText(link);
+        result = 'Link copied';
+      } catch {
+        setBlockedLink(link);
+        return;
+      }
+    }
+    setDone(result);
+    window.setTimeout(() => setDone(''), 2500);
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => void share()}
+        aria-label={`Share ${preset.name}`}
+        className="inline-flex items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+      >
+        {done ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Share2 className="h-3.5 w-3.5" />}
+        <span role="status">{done || 'Share'}</span>
+      </button>
+      {blockedLink && (
+        <Modal
+          title="Share this timer"
+          subtitle="The browser did not allow copying. Copy the link yourself."
+          size="sm"
+          onClose={() => setBlockedLink('')}
+        >
+          <textarea
+            readOnly
+            rows={5}
+            aria-label="Timer link"
+            value={blockedLink}
+            onFocus={(e) => e.target.select()}
+            className="w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 font-mono text-xs break-all text-zinc-200"
+          />
+        </Modal>
+      )}
+    </>
   );
 }
 
@@ -82,6 +173,7 @@ export function TimersView() {
     resumeTimer,
     adjustTimerSeconds,
     acknowledgeTimer,
+    revertTimer,
     triggerNextSteps,
     dismissTimer,
     resetTimer,
@@ -93,6 +185,8 @@ export function TimersView() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingPreset, setEditingPreset] = useState<TimerPreset | undefined>();
+  const [coalOpen, setCoalOpen] = useState(false);
+  const [savedName, setSavedName] = useState('');
   const [notifPerm, setNotifPerm] = useState<string>(
     typeof Notification !== 'undefined' ? Notification.permission : 'unsupported',
   );
@@ -105,11 +199,18 @@ export function TimersView() {
         <div>
           <h1 className="text-xl font-bold text-zinc-100">Coal &amp; Session Timers</h1>
           <p className="text-xs text-zinc-400">
-            Single timers, repeating ashing loops, and branching multi-step chains
+            Single timers, repeating timers, and chains that branch or start over
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setCoalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-500"
+          >
+            <Flame className="h-3.5 w-3.5" /> Start by coal type
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -123,10 +224,7 @@ export function TimersView() {
 
           <button
             type="button"
-            onClick={() => {
-              alarmEngine.unlock();
-              alarmEngine.playPattern(data.settings.alarmTone, data.settings.alarmVolume);
-            }}
+            onClick={() => alarmEngine.preview(data.settings.alarmTone, data.settings.alarmVolume)}
             className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
           >
             <Volume2 className="h-3.5 w-3.5 text-amber-400" /> Test Sound
@@ -168,19 +266,13 @@ export function TimersView() {
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {timers.map((timer) => {
               const step = timer.step;
-              const nextSteps = step.nextSteps ?? [];
+              const nextSteps = upcomingSteps(timer);
+              const back = backStep(timer);
               const progress =
                 timer.durationSeconds > 0
                   ? ((timer.durationSeconds - timer.remainingSeconds) / timer.durationSeconds) * 100
                   : 100;
               const isRinging = timer.status === 'ringing';
-
-              const nextSummary =
-                nextSteps.length === 1
-                  ? `${nextSteps[0].label} (${formatSeconds(nextSteps[0].durationSeconds)})`
-                  : nextSteps.length > 1
-                    ? `${nextSteps.length} branches (${nextSteps.map((s) => s.label).join(' + ')})`
-                    : '';
 
               return (
                 <div
@@ -210,7 +302,12 @@ export function TimersView() {
                         <span>Round {timer.round}</span>
                         {step.loop && (
                           <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-300">
-                            <Repeat className="h-3 w-3" /> Loop on Done
+                            <Repeat className="h-3 w-3" /> Repeats
+                          </span>
+                        )}
+                        {back && (
+                          <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-300">
+                            <CornerUpLeft className="h-3 w-3" /> Back to {back.label}
                           </span>
                         )}
                       </div>
@@ -229,7 +326,7 @@ export function TimersView() {
                   </div>
 
                   {/* Upcoming branches preview */}
-                  {nextSteps.length > 0 && !timer.spawnedBranches && (
+                  {nextSteps.length > 0 && (
                     <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400">
                       <span className="inline-flex items-center gap-1 text-violet-300">
                         <GitBranch className="h-3 w-3" /> Next:
@@ -239,6 +336,7 @@ export function TimersView() {
                           key={ns.id}
                           className="rounded-md bg-zinc-950 px-2 py-0.5 text-zinc-300"
                         >
+                          {ns === back && '↩ '}
                           {ns.label} ({formatSeconds(ns.durationSeconds)}
                           {ns.loop ? ' ↻' : ''})
                         </span>
@@ -256,6 +354,17 @@ export function TimersView() {
                   </div>
 
                   <div className="mt-4 flex flex-wrap items-center gap-2">
+                    {timer.undo && (
+                      <button
+                        type="button"
+                        onClick={() => revertTimer(timer.id)}
+                        aria-label={`Back to ${timer.undo.before[0].step.label}`}
+                        title={`Not done yet: back to ${timer.undo.before[0].step.label}`}
+                        className="rounded-xl border border-zinc-800 p-2 text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100"
+                      >
+                        <Undo2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                     {isRinging ? (
                       <>
                         <button
@@ -264,11 +373,7 @@ export function TimersView() {
                           className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
                         >
                           <Check className="h-4 w-4" />
-                          {step.loop
-                            ? `Done — Round ${timer.round + 1}${!timer.spawnedBranches && nextSteps.length > 0 ? ` + ${nextSummary}` : ''}`
-                            : nextSteps.length > 0
-                              ? `Done — Start ${nextSummary}`
-                              : 'Done'}
+                          {doneLabel(timer)}
                         </button>
                         <button
                           type="button"
@@ -280,6 +385,14 @@ export function TimersView() {
                       </>
                     ) : (
                       <>
+                        <button
+                          type="button"
+                          onClick={() => acknowledgeTimer(timer.id)}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600/20 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-600/40"
+                        >
+                          <Check className="h-4 w-4" />
+                          {doneLabel(timer)}
+                        </button>
                         {timer.status === 'running' ? (
                           <button
                             type="button"
@@ -321,7 +434,8 @@ export function TimersView() {
                         >
                           +5m
                         </button>
-                        {nextSteps.length > 0 && (
+                        {/* Done repeats this one, Next leaves the repeating */}
+                        {step.loop && nextSteps.length > 0 && (
                           <button
                             type="button"
                             onClick={() => triggerNextSteps(timer.id)}
@@ -416,6 +530,11 @@ export function TimersView() {
               Build linear or branching chains, or edit any preset below
             </p>
           </div>
+          {savedName && (
+            <p role="status" className="inline-flex items-center gap-1 text-xs text-emerald-300">
+              <Check className="h-3.5 w-3.5" /> Saved “{savedName}”
+            </p>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -437,59 +556,64 @@ export function TimersView() {
                 className="flex flex-col justify-between gap-3 rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-4"
               >
                 <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {totalSteps > 1 && (
-                          <span className="inline-flex items-center gap-1 rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-violet-300">
-                            <Link2 className="h-3 w-3" /> {totalSteps} timers
-                          </span>
-                        )}
-                        <h3 className="truncate text-sm font-semibold text-zinc-100">
-                          {preset.name}
-                        </h3>
-                      </div>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => startFromPreset(preset)}
-                        className="inline-flex items-center gap-1 rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-500"
-                      >
-                        <Play className="h-3.5 w-3.5" /> Start
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingPreset(preset);
-                          setModalOpen(true);
-                        }}
-                        className="inline-flex items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
-                        title="Edit preset / chain"
-                      >
-                        <Edit3 className="h-3.5 w-3.5" /> Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteTimerPreset(preset.id)}
-                        className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-rose-400"
-                        title="Delete preset"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {totalSteps > 1 && (
+                      <span className="inline-flex items-center gap-1 rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-violet-300">
+                        <Link2 className="h-3 w-3" /> {totalSteps} timers
+                      </span>
+                    )}
+                    <h3 className="min-w-0 text-sm font-semibold break-words text-zinc-100">
+                      {preset.name}
+                    </h3>
                   </div>
 
                   <div className="mt-3">
                     <StepTreePreview steps={preset.steps} />
                   </div>
                 </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => startFromPreset(preset)}
+                    aria-label={`Start ${preset.name}`}
+                    className="inline-flex items-center gap-1 rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-500"
+                  >
+                    <Play className="h-3.5 w-3.5" /> Start
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingPreset(preset);
+                      setModalOpen(true);
+                    }}
+                    aria-label={`Edit ${preset.name}`}
+                    className="inline-flex items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+                  >
+                    <Edit3 className="h-3.5 w-3.5" /> Edit
+                  </button>
+                  <ShareTimerButton preset={preset} />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onceOnly(() => {
+                        deleteTimerPreset(preset.id);
+                        offerUndo(`${preset.name} deleted`, () => upsertTimerPreset(preset));
+                      })
+                    }
+                    aria-label={`Delete ${preset.name}`}
+                    className="ml-auto rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-rose-400"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
             );
           })}
         </div>
       </section>
+
+      {coalOpen && <CoalTimerModal onClose={() => setCoalOpen(false)} onSaved={setSavedName} />}
 
       {modalOpen && (
         <TimerPresetModal
