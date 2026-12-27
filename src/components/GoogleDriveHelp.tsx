@@ -4,6 +4,7 @@ import { LanguageTabs, useHelpLanguage, type HelpLanguage } from './LanguageTabs
 import { Modal } from './Modal';
 
 const CONSOLE = 'https://console.cloud.google.com';
+const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 
 function Out({ to, children }: { to: string; children: ReactNode }) {
   return (
@@ -70,7 +71,7 @@ const help = (origin: string): Record<HelpLanguage, Help> => ({
       <>Open <Out to={`${CONSOLE}/projectcreate`}>Google Cloud Console</Out>, sign in and create a project. Any name will do, for example <B>Shisha Diary</B>.</>,
       <>Turn on the <Out to={`${CONSOLE}/apis/library/drive.googleapis.com`}>Google Drive API</Out>: check that your new project is selected at the top and press <B>Enable</B>.</>,
       <>Open the <Out to={`${CONSOLE}/auth/branding`}>Google Auth Platform</Out> and press <B>Get started</B>. Fill in the app name and your email, choose <B>External</B> as the audience, enter your email as the contact and press <B>Create</B>.</>,
-      <>Under <Out to={`${CONSOLE}/auth/scopes`}>Data Access</Out> press <B>Add or remove scopes</B>, tick <B>.../auth/drive.appdata</B> and save. The app then only sees its own hidden folder, not your files.</>,
+      <>Under <Out to={`${CONSOLE}/auth/scopes`}>Data Access</Out> press <B>Add or remove scopes</B>. Scroll down to <B>Manually add scopes</B>, paste this and press <B>Add to table</B>, <B>Update</B> and then <B>Save</B>. The app then only sees its own hidden folder, not your files.<CopyLine text={SCOPE} label="Copy" done="Copied" /></>,
       <>Under <Out to={`${CONSOLE}/auth/audience`}>Audience</Out> press <B>Publish app</B>. Without it only the test users you list can sign in, and their permission runs out after 7 days.</>,
       <>Under <Out to={`${CONSOLE}/auth/clients`}>Clients</Out> press <B>Create client</B> and choose <B>Web application</B>.</>,
       <>Under <B>Authorized JavaScript origins</B> add exactly this address, without a slash at the end. Leave the redirect URIs empty.<CopyLine text={origin} label="Copy" done="Copied" /></>,
@@ -83,6 +84,7 @@ const help = (origin: string): Record<HelpLanguage, Help> => ({
       'Your diary is in a hidden folder, so you won\'t find it among your files in Drive.',
       'Google gives access for about an hour. If automatic sync then reports an error, press Sync Now.',
       <>Error <B>redirect_uri_mismatch</B> or <B>origin_mismatch</B>: the address in step 7 is not exactly the same. A change can take a few minutes to start working.</>,
+      <>You can leave the links and <B>Authorized domains</B> on the Branding page empty. If you do fill them in, enter the domain without https://, for example <code>example.com</code>. Localhost doesn&apos;t belong there.</>,
       <>You can take the permission back at any time in <Out to="https://myaccount.google.com/connections">your Google account</Out>.</>,
     ],
   },
@@ -96,7 +98,7 @@ const help = (origin: string): Record<HelpLanguage, Help> => ({
       <>Otevři <Out to={`${CONSOLE}/projectcreate`}>Google Cloud Console</Out>, přihlas se a vytvoř projekt. Název může být libovolný, třeba <B>Shisha Diary</B>.</>,
       <>Zapni <Out to={`${CONSOLE}/apis/library/drive.googleapis.com`}>Google Drive API</Out>: zkontroluj, že je nahoře vybraný tvůj nový projekt, a stiskni <B>Enable (Povolit)</B>.</>,
       <>Otevři <Out to={`${CONSOLE}/auth/branding`}>Google Auth Platform</Out> a stiskni <B>Get started</B>. Vyplň název aplikace a svůj e-mail, jako publikum zvol <B>External</B>, do kontaktu dej svůj e-mail a stiskni <B>Create</B>.</>,
-      <>V části <Out to={`${CONSOLE}/auth/scopes`}>Data Access</Out> stiskni <B>Add or remove scopes</B>, zaškrtni <B>.../auth/drive.appdata</B> a ulož. Aplikace pak vidí jen svou skrytou složku, ne tvoje soubory.</>,
+      <>V části <Out to={`${CONSOLE}/auth/scopes`}>Data Access</Out> stiskni <B>Add or remove scopes</B>. Sjeď dolů na <B>Manually add scopes</B>, vlož tohle a stiskni <B>Add to table</B>, <B>Update</B> a nakonec <B>Save</B>. Aplikace pak vidí jen svou skrytou složku, ne tvoje soubory.<CopyLine text={SCOPE} label="Kopírovat" done="Zkopírováno" /></>,
       <>V části <Out to={`${CONSOLE}/auth/audience`}>Audience</Out> stiskni <B>Publish app</B>. Bez toho se přihlásí jen vypsaní testovací uživatelé a oprávnění jim po 7 dnech vyprší.</>,
       <>V části <Out to={`${CONSOLE}/auth/clients`}>Clients</Out> stiskni <B>Create client</B> a zvol <B>Web application</B>.</>,
       <>Do <B>Authorized JavaScript origins</B> přidej přesně tuhle adresu, bez lomítka na konci. Redirect URIs nech prázdné.<CopyLine text={origin} label="Kopírovat" done="Zkopírováno" /></>,
@@ -109,6 +111,7 @@ const help = (origin: string): Record<HelpLanguage, Help> => ({
       'Deník je ve skryté složce, takže ho mezi soubory na Disku nenajdeš.',
       'Google dává přístup asi na hodinu. Když pak automatická synchronizace ohlásí chybu, stiskni Sync Now.',
       <>Chyba <B>redirect_uri_mismatch</B> nebo <B>origin_mismatch</B>: adresa z kroku 7 není úplně stejná. Změna může začít platit až za pár minut.</>,
+      <>Odkazy a <B>Authorized domains</B> na stránce Branding můžeš nechat prázdné. Když je vyplníš, piš doménu bez https://, třeba <code>example.com</code>. Localhost tam nepatří.</>,
       <>Oprávnění můžeš kdykoliv odebrat ve <Out to="https://myaccount.google.com/connections">svém účtu Google</Out>.</>,
     ],
   },

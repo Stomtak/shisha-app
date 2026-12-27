@@ -20,6 +20,7 @@ declare global {
             client_id: string;
             scope: string;
             callback: (resp: GoogleTokenResponse) => void;
+            error_callback?: (err: { type?: string }) => void;
           }) => GoogleTokenClient;
         };
       };
@@ -29,6 +30,9 @@ declare global {
 
 const GIS_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
+
+const SIGN_IN_LIMIT_MS = 3 * 60_000;
+const REQUEST_LIMIT_MS = 60_000;
 
 let cachedToken: { token: string; expiresAt: number } | null = null;
 let gisLoadedPromise: Promise<void> | null = null;
@@ -46,10 +50,47 @@ function loadGisScript(): Promise<void> {
     script.async = true;
     script.defer = true;
     script.onload = () => resolve();
-    script.onerror = () => reject(new Error('Failed to load Google Identity Services script.'));
+    script.onerror = () => {
+      gisLoadedPromise = null; // so the next try loads it again
+      script.remove();
+      reject(new Error('Google sign-in could not be loaded. Check the connection or your ad blocker.'));
+    };
     document.head.appendChild(script);
   });
   return gisLoadedPromise;
+}
+
+/** What to tell the user when Google's window ends without an answer. */
+export function signInProblem(type?: string): string {
+  switch (type) {
+    case 'popup_failed_to_open':
+      return 'The browser blocked the Google window. Allow pop-ups for this page and press Sync Now again.';
+    case 'popup_closed':
+      return 'The Google window was closed before the sign-in finished. Press Sync Now to try again.';
+    default:
+      return 'Google sign-in did not finish. Press Sync Now to try again.';
+  }
+}
+
+async function driveFetch(what: string, url: string, init: RequestInit): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_LIMIT_MS) });
+  } catch {
+    throw new Error('Google Drive did not answer. Check your connection and try again.');
+  }
+  if (res.ok) return res;
+  if (res.status === 401) {
+    clearGoogleToken();
+    throw new Error('Google access has run out. Press Sync Now to sign in again.');
+  }
+  if (res.status === 403) {
+    clearGoogleToken();
+    throw new Error(
+      'Google Drive refused access (403). Check that the Google Drive API is enabled in your project and that you allowed access when signing in.',
+    );
+  }
+  throw new Error(`Google Drive ${what} failed (${res.status})`);
 }
 
 export async function requestGoogleAccessToken(
@@ -62,6 +103,10 @@ export async function requestGoogleAccessToken(
   if (cachedToken && Date.now() < cachedToken.expiresAt - 30_000) {
     return cachedToken.token;
   }
+  // Without a click the browser blocks Google's window, so automatic sync doesn't open it
+  if (!interactive) {
+    throw new Error('Google needs you to sign in. Press Sync Now.');
+  }
 
   await loadGisScript();
   const oauth2 = window.google?.accounts?.oauth2;
@@ -70,10 +115,17 @@ export async function requestGoogleAccessToken(
   }
 
   return new Promise((resolve, reject) => {
+    // A sign-in finished after this still stores the token for the next try
+    const limit = window.setTimeout(() => reject(new Error(signInProblem())), SIGN_IN_LIMIT_MS);
     const client = oauth2.initTokenClient({
       client_id: clientId.trim(),
       scope: DRIVE_SCOPE,
+      error_callback: (err) => {
+        window.clearTimeout(limit);
+        reject(new Error(signInProblem(err?.type)));
+      },
       callback: (resp) => {
+        window.clearTimeout(limit);
         if (resp.error || !resp.access_token) {
           reject(new Error(resp.error ? `Google OAuth error: ${resp.error}` : 'No access token returned.'));
           return;
@@ -85,7 +137,7 @@ export async function requestGoogleAccessToken(
         resolve(resp.access_token);
       },
     });
-    client.requestAccessToken({ prompt: interactive ? '' : 'none' });
+    client.requestAccessToken({ prompt: '' });
   });
 }
 
@@ -111,13 +163,11 @@ export class GoogleDriveSyncProvider implements CloudSyncProvider {
   private async findFileId(token: string): Promise<string | null> {
     if (this.fileId) return this.fileId;
     const q = encodeURIComponent(`name='${this.fileName.replace(/'/g, "\\'")}' and trashed=false`);
-    const res = await fetch(
+    const res = await driveFetch(
+      'list',
       `https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,name,modifiedTime)`,
       { headers: { Authorization: `Bearer ${token}` } },
     );
-    if (!res.ok) {
-      throw new Error(`Google Drive list failed (${res.status})`);
-    }
     const json = (await res.json()) as { files?: Array<{ id: string }> };
     this.fileId = json.files?.[0]?.id ?? null;
     return this.fileId;
@@ -128,12 +178,9 @@ export class GoogleDriveSyncProvider implements CloudSyncProvider {
     const id = await this.findFileId(token);
     if (!id) return null;
 
-    const res = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`, {
+    const res = await driveFetch('download', `https://www.googleapis.com/drive/v3/files/${id}?alt=media`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-    if (!res.ok) {
-      throw new Error(`Google Drive download failed (${res.status})`);
-    }
     return (await res.json()) as ShishaData;
   }
 
@@ -143,7 +190,8 @@ export class GoogleDriveSyncProvider implements CloudSyncProvider {
     const body = JSON.stringify(data, null, 2);
 
     if (existingId) {
-      const res = await fetch(
+      await driveFetch(
+        'update',
         `https://www.googleapis.com/upload/drive/v3/files/${existingId}?uploadType=media`,
         {
           method: 'PATCH',
@@ -154,9 +202,6 @@ export class GoogleDriveSyncProvider implements CloudSyncProvider {
           body,
         },
       );
-      if (!res.ok) {
-        throw new Error(`Google Drive update failed (${res.status})`);
-      }
       return;
     }
 
@@ -177,7 +222,8 @@ export class GoogleDriveSyncProvider implements CloudSyncProvider {
       `--${boundary}--`,
     ].join('\r\n');
 
-    const res = await fetch(
+    const res = await driveFetch(
+      'create',
       'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',
       {
         method: 'POST',
@@ -188,9 +234,6 @@ export class GoogleDriveSyncProvider implements CloudSyncProvider {
         body: multipart,
       },
     );
-    if (!res.ok) {
-      throw new Error(`Google Drive create failed (${res.status})`);
-    }
     const created = (await res.json()) as { id?: string };
     this.fileId = created.id ?? null;
   }
