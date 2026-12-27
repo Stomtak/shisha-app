@@ -3,7 +3,8 @@ import { mergeShishaData, normalizeData } from '../storage';
 import { photoFileName, photoIdOf } from './photos';
 import type { CloudSyncProvider, PhotoStore } from './types';
 
-const DEVICE_ID_KEY = 'shisha-device-id-v1';
+const LEGACY_WEBDAV_DEVICE_KEY = 'shisha-device-id-v1';
+const SHARED_DEVICE_KEY = 'shisha-device-id';
 const DEVICE_ID_RE = /^[a-z0-9]{4,32}$/i;
 
 /** Peer device files untouched for 180 days (~6 months) are merged and trashed. */
@@ -22,10 +23,12 @@ function generateDeviceId(): string {
 export function getWebDavDeviceId(): string {
   try {
     if (typeof localStorage !== 'undefined') {
-      const existing = localStorage.getItem(DEVICE_ID_KEY)?.trim();
-      if (existing && DEVICE_ID_RE.test(existing)) return existing.toLowerCase();
+      for (const key of [LEGACY_WEBDAV_DEVICE_KEY, SHARED_DEVICE_KEY]) {
+        const existing = localStorage.getItem(key)?.trim();
+        if (existing && DEVICE_ID_RE.test(existing)) return existing.toLowerCase();
+      }
       const created = generateDeviceId();
-      localStorage.setItem(DEVICE_ID_KEY, created);
+      localStorage.setItem(SHARED_DEVICE_KEY, created);
       return created;
     }
   } catch {

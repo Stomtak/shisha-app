@@ -2,6 +2,12 @@
 
 What changed in each version of [Shisha Diary](https://tabak.stotak.cz). The version you are using is at the bottom of the sidebar, on a phone at the bottom of Settings.
 
+## 0.4.5
+
+*27 December 2026*
+
+- Document all browser storage keys, cookies, IndexedDB stores, cache storage, Google Drive OAuth token, local sync file handle, and third-party cookies (Cloudflare, Google, Nextcloud) in Privacy and cookies (EN + CS), and reuse the shared `shisha-device-id` key for WebDAV sync.
+
 ## 0.4.4
 
 *27 December 2026*
