@@ -222,6 +222,8 @@ const knownSettings = (settings: unknown): Partial<AppSettings> =>
 
 const ACTIONS: RoutineAction[] = ['check', 'timer', 'gamba', 'pack', 'session'];
 
+const recordsWith = (v: unknown) => (Array.isArray(v) ? v : []).filter(isRecord);
+
 const repairRoutine = (r: Routine): Routine => ({
   ...r,
   name: textOr(r.name, 'Routine'),
@@ -229,6 +231,13 @@ const repairRoutine = (r: Routine): Routine => ({
     ...s,
     label: textOr(s.label),
     action: ACTIONS.includes(s.action) ? s.action : 'check',
+    waitFor: s.waitFor
+      ? recordsWith(s.waitFor).map((w) => ({
+          stepId: textOr(w.stepId),
+          until: w.until === 'timer' ? 'timer' : 'done',
+        }))
+      : undefined,
+    required: s.required === true ? true : undefined,
   })),
   updatedAt: textOr(r.updatedAt),
 });

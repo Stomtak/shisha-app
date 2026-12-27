@@ -49,6 +49,19 @@ export function bowlTypeFor(name: string | undefined, bowls: Bowl[]): BowlType |
   return own?.type ?? bowlTypeOf(name);
 }
 
+export interface BowlOption {
+  name: string;
+  /** Only the user's own bowls have a size */
+  grams?: number;
+}
+
+/** What the gamba can land on: the user's own bowls, or with fewer than two also the general types. */
+export function bowlOptions(bowls: Bowl[], hidden: BowlType[]): BowlOption[] {
+  const own = bowls.map(({ name, grams }) => ({ name, grams }));
+  if (own.length >= 2) return own;
+  return [...own, ...BOWL_TYPES.filter((b) => !hidden.includes(b.id)).map((b) => ({ name: b.label }))];
+}
+
 /** Inside of the bowl in the side view. The rim is at 4, smaller numbers are above it. */
 export const BOWL_RIM = 4;
 export const BOWL_TOP = 14;

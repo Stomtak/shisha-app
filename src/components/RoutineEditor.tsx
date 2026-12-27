@@ -5,6 +5,7 @@ import { ROUTINE_ACTIONS } from '../lib/routine';
 import { useShishaStore } from '../store/useShishaStore';
 import type { Routine, RoutineAction, RoutineStep } from '../types/shisha';
 import { Modal } from './Modal';
+import { RoutineStepRules } from './RoutineStepRules';
 
 const FIELD =
   'w-full min-w-0 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-amber-500 focus:outline-none';
@@ -84,7 +85,7 @@ export function RoutineEditor({ routine, onClose }: { routine?: Routine; onClose
   return (
     <Modal
       title={routine ? 'Edit routine' : 'New routine'}
-      subtitle="The steps you go through every time, in order."
+      subtitle="The steps you go through every time. Those that don't wait can be done in any order."
       onClose={onClose}
       footer={
         <div className="flex justify-end gap-2">
@@ -109,9 +110,14 @@ export function RoutineEditor({ routine, onClose }: { routine?: Routine; onClose
         id={formId}
         onSubmit={(e) => {
           e.preventDefault();
-          const cleaned = steps
+          const named = steps
             .map((s) => ({ ...s, label: s.label.trim() }))
             .filter((s) => s.label !== '');
+          // Nobody waits for a step that is gone
+          const cleaned = named.map((s) => {
+            const waitFor = s.waitFor?.filter((w) => named.some((x) => x.id === w.stepId));
+            return { ...s, waitFor: waitFor?.length ? waitFor : undefined };
+          });
           if (!name.trim() || cleaned.length === 0) return;
           upsertRoutine({ id: routine?.id, name: name.trim(), steps: cleaned.map(withTimer) });
           onClose();
@@ -253,6 +259,12 @@ export function RoutineEditor({ routine, onClose }: { routine?: Routine; onClose
                     </div>
                   )}
                 </div>
+                <RoutineStepRules
+                  step={step}
+                  steps={shown}
+                  timersOn={on.timers}
+                  onChange={(patch) => change(step.id, patch)}
+                />
               </li>
             );
           })}

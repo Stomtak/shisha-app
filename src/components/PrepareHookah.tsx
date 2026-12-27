@@ -5,11 +5,14 @@ import { useFeatures } from '../store/useFeatures';
 import {
   currentStep,
   loadProgress,
+  newlyRung,
+  nextUp,
   saveProgress,
   startRoutine,
   type RoutineProgress,
 } from '../lib/routine';
 import { offerUndo, onceOnly } from '../lib/undo';
+import { formatSeconds, useTimers } from '../store/useTimerStore';
 import { useShishaStore } from '../store/useShishaStore';
 import type { Routine } from '../types/shisha';
 import { Modal } from './Modal';
@@ -34,7 +37,16 @@ export function PrepareHookah() {
 
   const saved = progress ? routines.find((r) => r.id === progress.routineId) : undefined;
   const active = saved && visibleRoutine(saved, on);
-  const step = active && progress ? currentStep(active, progress) : undefined;
+  const { timers } = useTimers();
+  const step = active && progress ? currentStep(active, progress, timers) : undefined;
+  const waiting = active && progress && !step ? nextUp(active, progress, timers)?.block : undefined;
+
+  // Remember timers that have rung, also while the routine is hidden
+  useEffect(() => {
+    if (!progress) return;
+    const rung = newlyRung(progress, timers);
+    if (rung.length > 0) setProgress({ ...progress, rung: [...(progress.rung ?? []), ...rung] });
+  });
 
   const stepCount = (r: Routine) => {
     const { length } = visibleRoutine(r, on).steps;
@@ -85,7 +97,9 @@ export function PrepareHookah() {
               {active
                 ? step
                   ? `Next: ${step.label}`
-                  : 'Everything is done'
+                  : waiting
+                    ? `Waiting for ${waiting.step.label}${waiting.seconds === undefined ? '' : `, ${formatSeconds(waiting.seconds)}`}`
+                    : 'Everything is done'
                 : preferred && routines.length > 1
                   ? preferred.name
                   : `Step by step, with ${on.timers ? 'timers and ' : ''}a pick of what to smoke`}

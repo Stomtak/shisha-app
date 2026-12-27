@@ -1,11 +1,15 @@
 import { useState } from 'react';
-import { ArrowLeft, Check, CheckCircle2, Circle, Dices, Edit3, Flame, Play, SkipForward } from 'lucide-react';
+import { ArrowLeft, Check, CheckCircle2, Circle, Dices, Edit3, Flame, Lock, Play, SkipForward } from 'lucide-react';
 import {
+  blocksOf,
   currentStep,
   finishStep,
+  nextUp,
+  openSteps,
   packedBowls,
   previousStep,
   reopenStep,
+  type Block,
   type RoutineProgress,
 } from '../lib/routine';
 import { nameOfPick } from '../lib/smokeSearch';
@@ -27,7 +31,10 @@ const PRIMARY = `${BIG} bg-amber-500 text-zinc-950 hover:bg-amber-400`;
 const QUIET =
   'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-zinc-300 hover:bg-zinc-800';
 
-/** Leads through one routine, a single step at a time. */
+const blockText = ({ step, seconds }: Block) =>
+  seconds === undefined ? `After: ${step.label}` : `${step.label}: ${formatSeconds(seconds)} left`;
+
+/** Leads through one routine, a single step at a time. Steps that don't wait can be done in any order. */
 export function RoutineRunner({
   routine,
   progress,
@@ -50,9 +57,11 @@ export function RoutineRunner({
   const sessionsOn = useFeatures().sessions;
   const [open, setOpen] = useState<'gamba' | 'session' | null>(null);
 
-  const step = currentStep(routine, progress);
+  const step = currentStep(routine, progress, timers);
+  const left = openSteps(routine, progress);
+  const waiting = step ? undefined : nextUp(routine, progress, timers)?.step;
+  const handledCount = routine.steps.length - left.length;
   const before = previousStep(routine, progress);
-  const at = step ? routine.steps.indexOf(step) : routine.steps.length;
   const finish = (how: 'done' | 'skipped' = 'done') => {
     if (step) onProgress(finishStep(progress, step.id, how));
   };
@@ -71,11 +80,11 @@ export function RoutineRunner({
     <>
       <Modal
         title={routine.name}
-        subtitle={step ? `Step ${at + 1} of ${routine.steps.length}` : undefined}
+        subtitle={left.length > 0 ? `${handledCount} of ${routine.steps.length} done` : undefined}
         size="sm"
         onClose={onClose}
         footer={
-          step && (
+          left.length > 0 && (
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
@@ -88,7 +97,13 @@ export function RoutineRunner({
               <button type="button" onClick={onEdit} className={QUIET}>
                 <Edit3 className="h-4 w-4" /> Edit
               </button>
-              <button type="button" onClick={() => onceOnly(() => finish('skipped'))} className={QUIET}>
+              <button
+                type="button"
+                disabled={!step || step.required}
+                title={step?.required ? 'This step can\'t be skipped' : undefined}
+                onClick={() => onceOnly(() => finish('skipped'))}
+                className={`${QUIET} disabled:opacity-30`}
+              >
                 Skip <SkipForward className="h-4 w-4" />
               </button>
             </div>
@@ -100,12 +115,12 @@ export function RoutineRunner({
           aria-label="Routine progress"
           aria-valuemin={0}
           aria-valuemax={routine.steps.length}
-          aria-valuenow={at}
+          aria-valuenow={handledCount}
           className="h-1.5 overflow-hidden rounded-full bg-zinc-800"
         >
           <div
             className="h-full bg-amber-500 transition-all"
-            style={{ width: `${(at / Math.max(1, routine.steps.length)) * 100}%` }}
+            style={{ width: `${(handledCount / Math.max(1, routine.steps.length)) * 100}%` }}
           />
         </div>
 
@@ -113,7 +128,7 @@ export function RoutineRunner({
             step?.action === 'pack' || (step?.action === 'session' && bowls.length > 1) ? 'py-4' : 'py-8'
           }`}>
           <h3 className="break-words text-2xl font-bold text-zinc-100">
-            {step ? step.label : 'Ready. Enjoy!'}
+            {step ? step.label : waiting ? 'Nothing to do right now' : 'Ready. Enjoy!'}
           </h3>
           {pickName && (
             <p className="mt-2 text-sm text-zinc-300">
@@ -123,7 +138,33 @@ export function RoutineRunner({
         </div>
 
         <div className="space-y-2">
-          {!step && (
+          {waiting && (
+            <div className="space-y-3">
+              <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4 text-center">
+                <p className="break-words text-sm text-zinc-300">
+                  Next: <span className="font-semibold text-zinc-100">{waiting.label}</span>
+                </p>
+                <ul className="mt-2 space-y-1">
+                  {blocksOf(waiting, routine, progress, timers).map((b) => (
+                    <li key={b.step.id} className="text-sm text-amber-300">
+                      <Lock className="mr-1.5 inline h-3.5 w-3.5" />
+                      {blockText(b)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onProgress({ ...progress, forced: [...(progress.forced ?? []), waiting.id], focus: waiting.id })
+                }
+                className={`${QUIET} w-full justify-center`}
+              >
+                Don&apos;t wait, do it now
+              </button>
+            </div>
+          )}
+          {left.length === 0 && (
             <button type="button" onClick={() => onceOnly(onFinish)} className={PRIMARY}>
               <Check className="h-5 w-5" /> Finish
             </button>
@@ -139,8 +180,12 @@ export function RoutineRunner({
                 type="button"
                 onClick={() =>
                   onceOnly(() => {
-                    startFromPreset(preset);
-                    finish();
+                    const run = startFromPreset(preset);
+                    const next = finishStep(progress, step.id, 'done');
+                    onProgress({
+                      ...next,
+                      runs: { ...next.runs, [step.id]: { run, first: preset.steps[0]?.id } },
+                    });
                   })
                 }
                 className={PRIMARY}
@@ -223,37 +268,56 @@ export function RoutineRunner({
             const done = progress.done.includes(s.id);
             const skipped = progress.skipped.includes(s.id);
             const now = s === step;
+            const open = !done && !skipped;
+            const blocks = open ? blocksOf(s, routine, progress, timers) : [];
+            const locked = blocks.length > 0;
             return (
-              <li key={s.id} aria-current={now ? 'step' : undefined}>
+              <li key={s.id} aria-current={now ? 'step' : undefined} className="flex items-start gap-1">
                 <button
                   type="button"
+                  disabled={locked}
                   aria-pressed={done}
+                  aria-label={`${s.label}: done`}
                   onClick={() =>
-                    onProgress(
-                      done || skipped ? reopenStep(progress, s.id) : finishStep(progress, s.id, 'done'),
-                    )
+                    onProgress(open ? finishStep(progress, s.id, 'done') : reopenStep(progress, s.id))
                   }
-                  className="flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left text-sm hover:bg-zinc-800"
+                  className="shrink-0 rounded-lg p-2 enabled:hover:bg-zinc-800"
                 >
                   {done ? (
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                    <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                  ) : locked ? (
+                    <Lock className="h-4 w-4 text-zinc-500" />
                   ) : (
-                    <Circle className={`h-4 w-4 shrink-0 ${now ? 'text-amber-400' : 'text-zinc-500'}`} />
+                    <Circle className={`h-4 w-4 ${now ? 'text-amber-400' : 'text-zinc-500'}`} />
                   )}
+                </button>
+                <button
+                  type="button"
+                  disabled={!open || locked || now}
+                  onClick={() => onProgress({ ...progress, focus: s.id })}
+                  className="min-w-0 flex-1 rounded-lg px-1.5 py-1.5 text-left text-sm enabled:hover:bg-zinc-800"
+                >
                   <span
-                    className={`min-w-0 break-words ${
-                      now ? 'font-semibold text-zinc-100' : done ? 'text-zinc-400 line-through' : 'text-zinc-300'
+                    className={`block break-words ${
+                      now
+                        ? 'font-semibold text-zinc-100'
+                        : done
+                          ? 'text-zinc-400 line-through'
+                          : locked
+                            ? 'text-zinc-400'
+                            : 'text-zinc-300'
                     }`}
                   >
                     {s.label}
                   </span>
-                  {skipped && <span className="ml-auto shrink-0 text-xs text-zinc-400">skipped</span>}
+                  {locked && <span className="block text-xs text-zinc-400">{blocks.map(blockText).join(' · ')}</span>}
                 </button>
+                {skipped && <span className="shrink-0 py-2 pr-2 text-xs text-zinc-400">skipped</span>}
               </li>
             );
           })}
         </ol>
-        {step && (
+        {left.length > 0 && (
           <button
             type="button"
             onClick={onFinish}

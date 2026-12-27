@@ -1,3 +1,4 @@
+import type { ActiveTimer } from '../store/useTimerStore';
 import type { BowlSetupValue, Routine, RoutineAction, RoutineStep } from '../types/shisha';
 
 export const ROUTINE_ACTIONS: Array<{ id: RoutineAction; label: string }> = [
@@ -20,12 +21,22 @@ export interface RoutineProgress {
   /** Ids of finished and skipped steps */
   done: string[];
   skipped: string[];
+  /** Finished and skipped steps in the order it happened */
+  order?: string[];
   /** 'mix:<id>' or 'tobacco:<id>' chosen by the gamba step */
   pick?: string;
   /** Bowl and packing chosen by the pack step */
   setup?: BowlSetupValue;
   /** Bowls packed before that one */
   bowls?: RoutineBowl[];
+  /** The step the user chose to do next, out of order */
+  focus?: string;
+  /** What was started by timer steps, by step id. `first` is the timer that has to ring. */
+  runs?: Record<string, { run: string; first?: string }>;
+  /** Timer steps whose timer has rung */
+  rung?: string[];
+  /** Steps the user decided not to wait for */
+  forced?: string[];
   startedAt: number;
 }
 
@@ -55,6 +66,7 @@ export function parseProgress(raw: string | null, now = Date.now()): RoutineProg
       routineId: p.routineId,
       done: ids(p.done),
       skipped: ids(p.skipped),
+      order: Array.isArray(p.order) ? ids(p.order) : undefined,
       pick: typeof p.pick === 'string' ? p.pick : undefined,
       setup: parseSetup(p.setup),
       bowls: (Array.isArray(p.bowls) ? (p.bowls as unknown[]) : []).flatMap((b) => {
@@ -62,6 +74,17 @@ export function parseProgress(raw: string | null, now = Date.now()): RoutineProg
         const parsed = parseSetup(setup);
         return typeof pick === 'string' && parsed ? [{ pick, setup: parsed }] : [];
       }),
+      focus: typeof p.focus === 'string' ? p.focus : undefined,
+      runs: Object.fromEntries(
+        Object.entries((p.runs as Record<string, unknown> | undefined) ?? {}).flatMap(([id, v]) => {
+          const { run, first } = (v ?? {}) as Record<string, unknown>;
+          return typeof run === 'string'
+            ? [[id, { run, first: typeof first === 'string' ? first : undefined }]]
+            : [];
+        }),
+      ),
+      rung: ids(p.rung),
+      forced: ids(p.forced),
       startedAt: p.startedAt,
     };
   } catch {
@@ -97,29 +120,128 @@ export const startRoutine = (routine: Routine, now = Date.now()): RoutineProgres
   done: [],
   skipped: [],
   bowls: [],
+  runs: {},
+  rung: [],
+  forced: [],
   startedAt: now,
 });
 
-const handled = (p: RoutineProgress, id: string) => p.done.includes(id) || p.skipped.includes(id);
+export const isHandled = (p: RoutineProgress, id: string) =>
+  p.done.includes(id) || p.skipped.includes(id);
 
-/** The first step that is neither done nor skipped, or undefined when everything is. */
-export const currentStep = (routine: Routine, p: RoutineProgress): RoutineStep | undefined =>
-  routine.steps.find((s) => !handled(p, s.id));
+/** What the routine needs to know about a running timer */
+export type RunningTimer = Pick<ActiveTimer, 'runId' | 'step' | 'round' | 'status' | 'remainingSeconds'>;
+
+/** The timer a finished timer step is still waiting for, or nothing once it has rung or was stopped. */
+export function timerOf(p: RoutineProgress, stepId: string, timers: RunningTimer[]) {
+  const started = p.runs?.[stepId];
+  if (!started || p.rung?.includes(stepId)) return undefined;
+  return timers.find(
+    (t) =>
+      t.runId === started.run &&
+      (!started.first || t.step.id === started.first) &&
+      t.status !== 'ringing' &&
+      t.round <= 1,
+  );
+}
+
+/** Timer steps whose timer has rung by now. Kept, because a chain may come back to its first timer. */
+export function newlyRung(p: RoutineProgress, timers: RunningTimer[]): string[] {
+  return Object.keys(p.runs ?? {}).filter((id) => !p.rung?.includes(id) && !timerOf(p, id, timers));
+}
+
+export interface Block {
+  step: RoutineStep;
+  /** Until the timer rings */
+  seconds?: number;
+}
+
+/** What a step still waits for. Nothing means it can be done. A skipped step holds nobody up. */
+export function blocksOf(
+  step: RoutineStep,
+  routine: Routine,
+  p: RoutineProgress,
+  timers: RunningTimer[],
+): Block[] {
+  if (p.forced?.includes(step.id)) return [];
+  return (step.waitFor ?? []).flatMap(({ stepId, until }): Block[] => {
+    // Steps that were removed, or belong to a part that is turned off, don't count
+    const other = routine.steps.find((s) => s.id === stepId);
+    if (!other || other === step) return [];
+    if (!isHandled(p, stepId)) return [{ step: other }];
+    const timer = until === 'timer' && !p.skipped.includes(stepId) && timerOf(p, stepId, timers);
+    return timer ? [{ step: other, seconds: timer.remainingSeconds }] : [];
+  });
+}
+
+export const openSteps = (routine: Routine, p: RoutineProgress) =>
+  routine.steps.filter((s) => !isHandled(p, s.id));
+
+/** The chosen step, or the first one that can be done. Undefined when all are done or have to wait. */
+export function currentStep(
+  routine: Routine,
+  p: RoutineProgress,
+  timers: RunningTimer[] = [],
+): RoutineStep | undefined {
+  const ready = openSteps(routine, p).filter((s) => blocksOf(s, routine, p, timers).length === 0);
+  return ready.find((s) => s.id === p.focus) ?? ready[0];
+}
+
+/** When every open step has to wait: the one that is ready first, and what holds it up the longest. */
+export function nextUp(
+  routine: Routine,
+  p: RoutineProgress,
+  timers: RunningTimer[],
+): { step: RoutineStep; block: Block } | undefined {
+  const waiting = openSteps(routine, p).flatMap((step) => {
+    const blocks = blocksOf(step, routine, p, timers);
+    if (blocks.length === 0) return [];
+    // Steps that wait for other steps come after those that only wait for a timer
+    const time = (b: Block) => b.seconds ?? Infinity;
+    const block = blocks.reduce((a, b) => (time(b) > time(a) ? b : a));
+    return [{ step, block, time: time(block) }];
+  });
+  return waiting.reduce<(typeof waiting)[number] | undefined>(
+    (best, w) => (!best || w.time < best.time ? w : best),
+    undefined,
+  );
+}
 
 export function finishStep(p: RoutineProgress, id: string, how: 'done' | 'skipped'): RoutineProgress {
   const next = reopenStep(p, id);
-  return { ...next, [how]: [...next[how], id] };
+  return { ...next, focus: undefined, [how]: [...next[how], id], order: [...(next.order ?? []), id] };
 }
 
-export const reopenStep = (p: RoutineProgress, id: string): RoutineProgress => ({
-  ...p,
-  done: p.done.filter((x) => x !== id),
-  skipped: p.skipped.filter((x) => x !== id),
-});
+export function reopenStep(p: RoutineProgress, id: string): RoutineProgress {
+  const without = (list: string[] | undefined) => (list ?? []).filter((x) => x !== id);
+  const { [id]: _run, ...runs } = p.runs ?? {};
+  return {
+    ...p,
+    focus: id,
+    done: without(p.done),
+    skipped: without(p.skipped),
+    order: without(p.order),
+    rung: without(p.rung),
+    runs,
+  };
+}
 
-/** The last handled step before the current one, for "Back" */
+/** The step handled last, for "Back" */
 export function previousStep(routine: Routine, p: RoutineProgress): RoutineStep | undefined {
-  const now = currentStep(routine, p);
-  const at = now ? routine.steps.indexOf(now) : routine.steps.length;
-  return routine.steps[at - 1];
+  const last = (p.order ?? [...p.done, ...p.skipped]).filter((id) => isHandled(p, id)).at(-1);
+  return routine.steps.find((s) => s.id === last);
+}
+
+/** The steps this one may wait for: all but itself and those that already wait for it. */
+export function possibleWaits(step: RoutineStep, steps: RoutineStep[]): RoutineStep[] {
+  const waitsForStep = (s: RoutineStep, seen = new Set<string>()): boolean => {
+    if (s.id === step.id) return true;
+    if (seen.has(s.id)) return false;
+    seen.add(s.id);
+    return (s.waitFor ?? []).some((w) => {
+      const next = steps.find((x) => x.id === w.stepId);
+      return next !== undefined && waitsForStep(next, seen);
+    });
+  };
+  return steps.filter((s) => !waitsForStep(s));
 }

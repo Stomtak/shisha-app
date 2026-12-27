@@ -109,12 +109,22 @@ export interface BowlSetupValue {
 
 export type RoutineAction = 'check' | 'timer' | 'gamba' | 'pack' | 'session';
 
+/** Something that has to happen before a step can be done */
+export interface RoutineWait {
+  stepId: string;
+  /** 'timer': only once the timer started by that step has rung */
+  until: 'done' | 'timer';
+}
+
 export interface RoutineStep {
   id: string;
   label: string;
   action: RoutineAction;
   /** Timer preset for the 'timer' action */
   timerId?: string;
+  waitFor?: RoutineWait[];
+  /** Can't be skipped */
+  required?: boolean;
 }
 
 export interface Routine {

@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Plus } from 'lucide-react';
-import { BOWL_TYPES, bowlTypeFor, bowlTypeOf, PACK_TYPES, packTypeOf } from '../lib/bowls';
+import { Dices, Plus } from 'lucide-react';
+import { BOWL_TYPES, bowlOptions, bowlTypeFor, bowlTypeOf, PACK_TYPES, packTypeOf } from '../lib/bowls';
+import { BowlGamba } from './BowlGamba';
 import { useShishaStore } from '../store/useShishaStore';
 import type { Bowl, BowlType, Packing } from '../types/shisha';
 
@@ -153,6 +154,7 @@ export function BowlPicker({
   const { data, updateSettings } = useShishaStore();
   const bowls = data.settings.bowls ?? [];
   const [adding, setAdding] = useState(false);
+  const [spinning, setSpinning] = useState(false);
 
   const own = bowls.find((b) => sameName(b.name, value));
   const general = own ? undefined : BOWL_TYPES.find((b) => sameName(b.label, value));
@@ -193,6 +195,15 @@ export function BowlPicker({
             {value.trim()}
           </button>
         )}
+        {bowlOptions(bowls, hidden).length > 1 && (
+          <button
+            type="button"
+            onClick={() => setSpinning(true)}
+            className="inline-flex items-center gap-1 rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/20"
+          >
+            <Dices className="h-3.5 w-3.5" /> Spin for a bowl
+          </button>
+        )}
         {!adding && (
           <button
             type="button"
@@ -216,6 +227,16 @@ export function BowlPicker({
         </div>
       )}
       {hint && <p className="mt-1.5 text-xs text-zinc-400">{hint}</p>}
+      {spinning && (
+        <BowlGamba
+          options={bowlOptions(bowls, hidden)}
+          onPick={(bowl) => {
+            onChange(bowl.name, bowl.grams);
+            setSpinning(false);
+          }}
+          onClose={() => setSpinning(false)}
+        />
+      )}
     </fieldset>
   );
 }

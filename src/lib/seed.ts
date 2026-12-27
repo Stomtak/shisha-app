@@ -1,4 +1,5 @@
-import type { AppSettings, Mix, Routine, ShishaData, TimerPreset, Tobacco } from '../types/shisha';
+import type {
+  RoutineWait, AppSettings, Mix, Routine, ShishaData, TimerPreset, Tobacco } from '../types/shisha';
 
 const nowIso = () => new Date().toISOString();
 /** Defaults and samples count as old, so on a new device they never win over synced data. */
@@ -228,6 +229,8 @@ export function createSampleMixes(): Mix[] {
   ];
 }
 
+const after = (stepId: string, until: RoutineWait['until'] = 'done'): RoutineWait => ({ stepId, until });
+
 export function createDefaultRoutines(): Routine[] {
   return [
     {
@@ -238,10 +241,10 @@ export function createDefaultRoutines(): Routine[] {
         { id: 'routine-coals', label: 'Put the coals on the burner', action: 'timer', timerId: 'preset-heatup-coals' },
         { id: 'routine-pick', label: 'Pick what to smoke', action: 'gamba' },
         { id: 'routine-pack', label: 'Pack the bowl', action: 'pack' },
-        { id: 'routine-cover', label: 'Put on the foil or HMD', action: 'check' },
-        { id: 'routine-air', label: 'Put it together and check the airflow', action: 'check' },
-        { id: 'routine-heat', label: 'Put the coals on and start ashing', action: 'timer', timerId: 'preset-ashing-15' },
-        { id: 'routine-log', label: 'Start the session', action: 'session' },
+        { id: 'routine-cover', label: 'Put on the foil or HMD', action: 'check', waitFor: [after('routine-pack')] },
+        { id: 'routine-air', label: 'Put it together and check the airflow', action: 'check', waitFor: [after('routine-water'), after('routine-cover')] },
+        { id: 'routine-heat', label: 'Put the coals on and start ashing', action: 'timer', timerId: 'preset-ashing-15', waitFor: [after('routine-air'), after('routine-coals', 'timer')] },
+        { id: 'routine-log', label: 'Start the session', action: 'session', waitFor: [after('routine-heat')] },
       ],
       updatedAt: UNTOUCHED,
     },

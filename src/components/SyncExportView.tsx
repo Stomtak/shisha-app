@@ -179,7 +179,7 @@ export function SyncExportView() {
           </p>
 
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">Your name, shown to friends here and on sessions you share</label>
+            <label className="mb-1 block text-xs text-zinc-400">Your name, shown to friends when you share something</label>
             <input
               value={data.settings.authorName}
               onChange={(e) => updateSettings({ authorName: e.target.value })}

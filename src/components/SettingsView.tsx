@@ -114,7 +114,7 @@ export function SettingsView() {
       <section className="space-y-3 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5">
         <h2 className="text-base font-semibold text-zinc-100">Profile</h2>
         <label className="block">
-          <span className="mb-1 block text-xs text-zinc-400">Your name, shown when you share your diary or a session</span>
+          <span className="mb-1 block text-xs text-zinc-400">Your name, shown to friends when you share something</span>
           <input
             value={settings.authorName}
             onChange={(e) => updateSettings({ authorName: e.target.value })}

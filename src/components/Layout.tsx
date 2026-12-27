@@ -40,7 +40,7 @@ export function Layout({
 }) {
   const items = NAV_ITEMS.filter((item) => tabs.includes(item.id));
   const { timers, ringingTimers, acknowledgeTimer, dismissTimer } = useTimers();
-  const nextTimer = [...timers].sort((a, b) => a.remainingSeconds - b.remainingSeconds).at(0);
+  const currentTimer = [...timers].sort((a, b) => a.remainingSeconds - b.remainingSeconds).at(0);
   const runningCount = timers.filter((t) => t.status === 'running').length;
 
   return (
@@ -92,16 +92,16 @@ export function Layout({
 
         <div className="mt-auto space-y-3 pt-6">
         {/* Mini active timer widget in sidebar */}
-        {nextTimer && (
+        {currentTimer && (
           <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-3">
             <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-              Next Timer
+              Current Timer
             </div>
             <div className="mt-1 truncate text-xs font-medium text-zinc-200">
-              {nextTimer.step.label}
+              {currentTimer.step.label}
             </div>
             <div className="mt-0.5 font-mono text-lg font-bold text-amber-400">
-              {formatSeconds(nextTimer.remainingSeconds)}
+              {formatSeconds(currentTimer.remainingSeconds)}
             </div>
           </div>
         )}

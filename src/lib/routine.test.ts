@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { currentStep, finishStep, parseProgress, previousStep, reopenStep, startRoutine, packedBowls } from './routine';
+import {
+  blocksOf, currentStep, finishStep, newlyRung, nextUp, packedBowls, parseProgress, possibleWaits, previousStep, reopenStep, startRoutine,
+  type RoutineProgress, type RunningTimer,
+} from './routine';
+import type { Routine, RoutineStep } from '../types/shisha';
 import { createDefaultRoutines, createInitialData } from './seed';
 import { mergeShishaData, normalizeData } from './storage';
 
@@ -53,4 +57,94 @@ it('remembers every packed bowl, and none that is broken', () => {
   expect(packedBowls(back).map((b) => b.pick)).toEqual(['tobacco:a', 'tobacco:b']);
   expect(packedBowls({ ...back, pick: undefined }).map((b) => b.pick)).toEqual(['tobacco:a']);
   expect(packedBowls(parseProgress(JSON.stringify({ ...saved, bowls: undefined, setup: undefined }), 2000)!)).toEqual([]);
+});
+
+describe('steps that wait', () => {
+  const step = (id: string, more: Partial<RoutineStep> = {}): RoutineStep => ({ id, label: id, action: 'check', ...more });
+  const r: Routine = {
+    id: 'r', name: 'R', updatedAt: '',
+    steps: [
+      step('coals', { action: 'timer', timerId: 'x' }),
+      step('pack'),
+      step('cover', { waitFor: [{ stepId: 'pack', until: 'done' }] }),
+      step('heat', { waitFor: [{ stepId: 'cover', until: 'done' }, { stepId: 'coals', until: 'timer' }] }),
+      step('water'),
+    ],
+  };
+  const timer = (more: Partial<RunningTimer> = {}): RunningTimer => ({
+    runId: 'run', step: { id: 't1', label: 'Coals', durationSeconds: 60, loop: false }, round: 1, status: 'running', remainingSeconds: 40, ...more,
+  });
+  const begun = (...done: string[]): RoutineProgress => {
+    let p = startRoutine(r, 1);
+    for (const id of done) p = finishStep(p, id, 'done');
+    return done.includes('coals') ? { ...p, runs: { coals: { run: 'run', first: 't1' } } } : p;
+  };
+  const blocked = (id: string, p: RoutineProgress, timers: RunningTimer[] = []) =>
+    blocksOf(r.steps.find((s) => s.id === id)!, r, p, timers).map((b) => [b.step.id, b.seconds]);
+
+  it('are passed over, and the rest can be done in any order', () => {
+    expect(blocked('cover', begun())).toEqual([['pack', undefined]]);
+    expect(currentStep(r, { ...begun(), focus: 'water' })?.id).toBe('water');
+    expect(currentStep(r, { ...begun(), focus: 'heat' })?.id).toBe('coals'); // can't be chosen yet
+    expect(currentStep(r, begun('coals', 'pack', 'cover'), [timer()])?.id).toBe('water');
+  });
+
+  it('wait for the timer another step started, not only for the step', () => {
+    const p = begun('coals', 'pack', 'cover', 'water');
+    expect(currentStep(r, p, [timer()])).toBeUndefined();
+    expect(nextUp(r, p, [timer()])).toMatchObject({ step: { id: 'heat' }, block: { step: { id: 'coals' }, seconds: 40 } });
+    for (const over of [[], [timer({ status: 'ringing' })], [timer({ round: 2 })], [timer({ step: { ...timer().step, id: 't2' } })], [timer({ runId: 'other' })]])
+      expect(currentStep(r, p, over)?.id).toBe('heat');
+    expect(currentStep(r, p, [timer({ status: 'paused' })])).toBeUndefined();
+  });
+
+  it('stay open once the timer has rung, although a chain comes back to it', () => {
+    const p = begun('coals', 'pack', 'cover', 'water');
+    expect(newlyRung(p, [timer()])).toEqual([]);
+    expect(newlyRung(p, [timer({ status: 'ringing' })])).toEqual(['coals']);
+    const kept = { ...p, rung: ['coals'] };
+    expect(newlyRung(kept, [])).toEqual([]);
+    expect(currentStep(r, kept, [timer()])?.id).toBe('heat');
+    // Taking the coals back means waiting again
+    expect(blocked('heat', reopenStep(kept, 'coals'))).toEqual([['coals', undefined]]);
+  });
+
+  it('are not held up by a skipped or removed step, or when the user insists', () => {
+    let p = finishStep(finishStep(begun(), 'coals', 'skipped'), 'pack', 'skipped');
+    expect(blocked('cover', p)).toEqual([]);
+    p = finishStep(p, 'cover', 'done');
+    expect(blocked('heat', p, [timer()])).toEqual([]);
+    expect(blocked('heat', { ...begun(), forced: ['heat'] })).toEqual([]);
+    expect(blocksOf(step('x', { waitFor: [{ stepId: 'gone', until: 'done' }] }), r, begun(), [])).toEqual([]);
+  });
+
+  it('go back in the order things were done, and survive a reload', () => {
+    const p = { ...begun('water', 'coals'), rung: ['coals'], forced: ['heat'] };
+    expect(previousStep(r, p)?.id).toBe('coals');
+    expect(previousStep(r, reopenStep(p, 'coals'))?.id).toBe('water');
+    expect(parseProgress(JSON.stringify(p), 2)).toEqual({ ...p, focus: undefined, pick: undefined, setup: undefined });
+    // Saved by a version without rules
+    const old = { routineId: 'r', done: ['coals'], skipped: [], startedAt: 1 };
+    expect(blocked('heat', parseProgress(JSON.stringify(old), 2)!, [timer()])).toEqual([['cover', undefined]]);
+  });
+
+  it('can not wait for each other in a circle', () => {
+    const ids = (id: string) => possibleWaits(r.steps.find((s) => s.id === id)!, r.steps).map((s) => s.id);
+    expect(ids('pack')).toEqual(['coals', 'water']);
+    expect(ids('heat')).toEqual(['coals', 'pack', 'cover', 'water']);
+  });
+
+  it('keep their rules through storage and syncing', () => {
+    const data = { ...createInitialData(false), routines: [{ ...r, updatedAt: '2026', steps: [...r.steps, { ...step('odd'), waitFor: 'x', required: 'yes' } as never, step('must', { required: true })] }] };
+    const back = normalizeData(JSON.parse(JSON.stringify(data))).routines[0].steps;
+    expect(back[3].waitFor).toEqual(r.steps[3].waitFor);
+    expect([back[5].waitFor, back[5].required, back[6].required]).toEqual([[], undefined, true]);
+  });
+
+  it('let the default routine be finished without getting stuck', () => {
+    let p = startRoutine(routine, 1);
+    const order: string[] = [];
+    for (let s = currentStep(routine, p); s; s = currentStep(routine, p)) { order.push(s.id); p = finishStep(p, s.id, 'done'); }
+    expect(order).toEqual(routine.steps.map((s) => s.id));
+  });
 });

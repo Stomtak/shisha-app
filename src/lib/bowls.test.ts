@@ -8,8 +8,7 @@ import {
   layerEdges,
   PACK_TYPES,
   packTypeOf,
-  spansAt,
-} from './bowls';
+  spansAt, bowlOptions } from './bowls';
 
 const TYPES = [undefined, ...BOWL_TYPES.map((b) => b.id)];
 const PACKS = [undefined, ...PACK_TYPES.map((p) => p.id)];
@@ -62,4 +61,11 @@ describe('bowls', () => {
       }
     }
   });
+});
+
+it('spins own bowls, and general ones only when there is too little to choose from', () => {
+  const own = (name: string) => ({ id: name, name, grams: 20 });
+  expect(bowlOptions([own('A'), own('B')], []).map((b) => b.name)).toEqual(['A', 'B']);
+  expect(bowlOptions([own('A')], ['killer', 'vortex'])).toEqual([{ name: 'A', grams: 20 }, { name: 'Phunnel' }, { name: 'Classic' }]);
+  expect(bowlOptions([], ['phunnel', 'killer', 'classic', 'vortex'])).toEqual([]);
 });

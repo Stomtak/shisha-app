@@ -2,6 +2,14 @@
 
 What changed in each version of [Shisha Diary](https://tabak.stotak.cz). The version you are using is at the bottom of the sidebar, on a phone at the bottom of Settings.
 
+## 0.4.1
+
+*27 December 2026*
+
+- Routine steps can wait for other steps, or until a timer that a step started rings. Everything else can be done in any order. You set it for each step, also whether it can be skipped.
+- Spin for a bowl: the gamba also picks which bowl to use, in the routine, in a new session and in mixes.
+- Renamed the sidebar timer widget label from "Next Timer" to "Current Timer".
+
 ## 0.4.0
 
 *27 December 2026*
