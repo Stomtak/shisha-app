@@ -8,6 +8,12 @@ export const ROUTINE_ACTIONS: Array<{ id: RoutineAction; label: string }> = [
   { id: 'session', label: 'Start the session' },
 ];
 
+/** A packed bowl: what is in it ('mix:<id>', 'tobacco:<id>' or 'new:...') and how */
+export interface RoutineBowl {
+  pick: string;
+  setup: BowlSetupValue;
+}
+
 /** Where the user is in a routine. Kept on this device, so a phone that unloads the page can go on. */
 export interface RoutineProgress {
   routineId: string;
@@ -18,6 +24,8 @@ export interface RoutineProgress {
   pick?: string;
   /** Bowl and packing chosen by the pack step */
   setup?: BowlSetupValue;
+  /** Bowls packed before that one */
+  bowls?: RoutineBowl[];
   startedAt: number;
 }
 
@@ -49,6 +57,11 @@ export function parseProgress(raw: string | null, now = Date.now()): RoutineProg
       skipped: ids(p.skipped),
       pick: typeof p.pick === 'string' ? p.pick : undefined,
       setup: parseSetup(p.setup),
+      bowls: (Array.isArray(p.bowls) ? (p.bowls as unknown[]) : []).flatMap((b) => {
+        const { pick, setup } = (b ?? {}) as Record<string, unknown>;
+        const parsed = parseSetup(setup);
+        return typeof pick === 'string' && parsed ? [{ pick, setup: parsed }] : [];
+      }),
       startedAt: p.startedAt,
     };
   } catch {
@@ -73,10 +86,17 @@ export function saveProgress(progress: RoutineProgress | null): void {
   }
 }
 
+/** Everything that was packed, in order. */
+export const packedBowls = (p: RoutineProgress): RoutineBowl[] => [
+  ...(p.bowls ?? []),
+  ...(p.pick && p.setup ? [{ pick: p.pick, setup: p.setup }] : []),
+];
+
 export const startRoutine = (routine: Routine, now = Date.now()): RoutineProgress => ({
   routineId: routine.id,
   done: [],
   skipped: [],
+  bowls: [],
   startedAt: now,
 });
 

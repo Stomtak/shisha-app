@@ -1,0 +1,84 @@
+# Changelog
+
+What changed in each version of [Shisha Diary](https://tabak.stotak.cz). The version you are using is at the bottom of the sidebar, on a phone at the bottom of Settings.
+
+## 0.4.0
+
+*27 December 2026*
+
+**New**
+
+- Share a session with a QR code or a link. Others add it to their own diary, rate it themselves and see who packed it. Ratings, notes and coal timers are not shared.
+- Packed by: note the friend or lounge that packed a session. It doesn't come out of your stash.
+- Pack several bowls in one routine. Each bowl gets its own session.
+- Start later: a packed bowl waits on the first tab until you have coals for it.
+- Type what you are smoking. Suggestions come from your stash first, then from all known tobaccos.
+- 33 more brands and 940 more flavors, among them Everest, Holster, Smyrna, Revoshi, Taboo and Maridan. The list now has 110 brands and 4,301 flavors.
+- This changelog.
+
+**Changed**
+
+- A new session starts right away. Tick "I already smoked it" to write one down afterwards.
+- Your name is saved when you type it in Sync & Share.
+- The shopping list says more clearly which mixes need a tobacco.
+
+## 0.3.0
+
+*27 December 2026*
+
+**New**
+
+- Turn off what you don't use: mixes, sessions, timers, stats or the preparation routine, on one device or on all of them. The data stays.
+- Stats instead of the Taste tab: ratings, stash, sessions, mixes and friends.
+- A running session shows its time and sets of coals, and asks for a rating when you end it.
+- Photos are made smaller and synced to Google Drive, Nextcloud or the sync file.
+- The sync file works on phones too, as a ZIP or through the share menu.
+- Send your diary to another app from Export My Diary.
+
+**Changed**
+
+- Pack price and size moved to the main part of the tobacco form.
+- The app remembers the chosen sync file after a reload.
+
+## 0.2.2
+
+*27 December 2026*
+
+- Google Drive sync no longer needs your own Client ID on tabak.stotak.cz. You only sign in.
+- A Client ID pasted from a chat app is cleaned up, and an incomplete one is pointed out.
+
+## 0.2.1
+
+*27 December 2026*
+
+- Fixed Google Drive sync getting stuck on "Syncing" when the Google window was blocked or closed.
+- Corrected the Google Drive setup guide.
+
+## 0.2.0
+
+*27 December 2026*
+
+**New**
+
+- Sessions with your own bowls, packing and automatic grams.
+- A guided routine for preparing a hookah.
+- Read a pack from a photo or its barcode. The photo is read on your device.
+- Mixes: bowl drawings, versions, suggestions, substitutes, grams and price per bowl.
+- Tobaccos: detailed ratings, rating history, duels, quick rating, want to try, comparing, brand browser and search by taste.
+- Timers: chains that loop back, done early, step back, own sounds, spoken alarms and sharing by link.
+- Undo after deleting.
+- Privacy page and a guide for Google Drive sync.
+
+**Changed**
+
+- Sync keeps changes made while it runs and adds up grams used on several devices.
+
+## 0.1.0
+
+*19 to 26 December 2026*
+
+- The first version: tobaccos, mixes, coal timers with alarms, ratings, and export for friends.
+- Sync through Nextcloud, Google Drive or a local file, and access for AI agents.
+- Timer chains that branch and keep running after a reload.
+- A built-in list of 3,361 flavors from 77 brands.
+- "What should I smoke?", the shopping list and the 18+ question.

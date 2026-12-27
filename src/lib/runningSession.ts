@@ -11,6 +11,20 @@ export const runningSessions = (sessions: SmokeSession[]) =>
     .filter((s) => s.running && !s.deleted)
     .sort((a, b) => b.smokedAt.localeCompare(a.smokedAt));
 
+/** Packed bowls waiting for their coals, the one packed first on top */
+export const packedSessions = (sessions: SmokeSession[]) =>
+  sessions
+    .filter((s) => s.packed && !s.running && !s.deleted)
+    .sort((a, b) => a.smokedAt.localeCompare(b.smokedAt));
+
+/** What changes when a packed bowl gets its coals. */
+export const startOf = (now = Date.now()): Partial<SmokeSession> => ({
+  packed: false,
+  running: true,
+  smokedAt: new Date(now).toISOString(),
+  coalSets: 1,
+});
+
 /** What changes when a session ends. Its rating comes after that. */
 export const endOf = (s: SmokeSession, now = Date.now()): Partial<SmokeSession> => ({
   running: false,

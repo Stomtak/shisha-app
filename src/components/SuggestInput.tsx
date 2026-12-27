@@ -12,6 +12,11 @@ export function SuggestInput<T>({
   ariaLabel,
   className,
   id,
+  onBlur,
+  enterPicksFirst = false,
+  selectOnFocus = false,
+  problem = '',
+  required = true,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -23,9 +28,18 @@ export function SuggestInput<T>({
   ariaLabel: string;
   className: string;
   id?: string;
+  onBlur?: () => void;
+  /** Enter takes the first suggestion when none is highlighted */
+  enterPicksFirst?: boolean;
+  /** So typing replaces what is there */
+  selectOnFocus?: boolean;
+  /** Keeps the form from being sent and says why */
+  problem?: string;
+  required?: boolean;
 }) {
   const listId = useId();
   const listRef = useRef<HTMLUListElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const showing = open && suggestions.length > 0;
@@ -33,6 +47,8 @@ export function SuggestInput<T>({
   useEffect(() => {
     if (active >= 0) listRef.current?.children[active]?.scrollIntoView({ block: 'nearest' });
   }, [active]);
+
+  useEffect(() => inputRef.current?.setCustomValidity(problem), [problem]);
 
   const pick = (item: T) => {
     onPick(item);
@@ -51,9 +67,9 @@ export function SuggestInput<T>({
           ? suggestions.length - 1
           : (i + step + suggestions.length) % suggestions.length,
       );
-    } else if (e.key === 'Enter' && showing && active >= 0) {
+    } else if (e.key === 'Enter' && showing && (active >= 0 || enterPicksFirst)) {
       e.preventDefault(); // choose the suggestion instead of submitting the form
-      pick(suggestions[active]);
+      pick(suggestions[Math.max(0, active)]);
     } else if (e.key === 'Escape' && showing) {
       e.stopPropagation();
       setOpen(false);
@@ -64,8 +80,9 @@ export function SuggestInput<T>({
   return (
     <div className="relative">
       <input
+        ref={inputRef}
         id={id}
-        required
+        required={required}
         value={value}
         placeholder={placeholder}
         autoComplete="off"
@@ -75,11 +92,15 @@ export function SuggestInput<T>({
         aria-expanded={showing}
         aria-controls={listId}
         aria-activedescendant={showing && active >= 0 ? `${listId}-${active}` : undefined}
-        onFocus={() => setOpen(true)}
+        onFocus={(e) => {
+          setOpen(true);
+          if (selectOnFocus) e.currentTarget.select();
+        }}
         onClick={() => setOpen(true)}
         onBlur={() => {
           setOpen(false);
           setActive(-1);
+          onBlur?.();
         }}
         onChange={(e) => {
           onChange(e.target.value);

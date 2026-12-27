@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentStep, finishStep, parseProgress, previousStep, reopenStep, startRoutine } from './routine';
+import { currentStep, finishStep, parseProgress, previousStep, reopenStep, startRoutine, packedBowls } from './routine';
 import { createDefaultRoutines, createInitialData } from './seed';
 import { mergeShishaData, normalizeData } from './storage';
 
@@ -44,4 +44,13 @@ describe('preparation routine', () => {
     expect(mergeShishaData(gone, normalizeData(old)).routines[0].deleted).toBe(true);
     expect(normalizeData({ ...old, routines: [{ id: 'x' }] as never }).routines[0].steps).toEqual([]);
   });
+});
+
+it('remembers every packed bowl, and none that is broken', () => {
+  const setup = { bowl: 'Phunnel', pack: '', gramsText: '18', packing: undefined };
+  const saved = { routineId: 'r', done: [], skipped: [], startedAt: 1000, pick: 'tobacco:b', setup, bowls: [{ pick: 'tobacco:a', setup }, { pick: 5, setup }, null, { pick: 'x' }] };
+  const back = parseProgress(JSON.stringify(saved), 2000)!;
+  expect(packedBowls(back).map((b) => b.pick)).toEqual(['tobacco:a', 'tobacco:b']);
+  expect(packedBowls({ ...back, pick: undefined }).map((b) => b.pick)).toEqual(['tobacco:a']);
+  expect(packedBowls(parseProgress(JSON.stringify({ ...saved, bowls: undefined, setup: undefined }), 2000)!)).toEqual([]);
 });

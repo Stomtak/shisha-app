@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { SmokeSession } from '../types/shisha';
-import { coalsInSet, elapsedSeconds, endOf, formatLength, runningSessions } from './runningSession';
+import { coalsInSet, elapsedSeconds, endOf, formatLength, packedSessions, runningSessions, startOf } from './runningSession';
 import { createInitialData } from './seed';
 import { saveSession } from './sessions';
 import { sessionStats } from './stats';
@@ -46,4 +46,16 @@ it('is in the stats once it has ended', () => {
   expect(sessionStats(data)).toMatchObject({
     averageMinutes: 90, longestMinutes: 120, totalMinutes: 180, timedCount: 2, coalSets: 4, averageCoalSets: 2, coals: 6, minutesPerSet: 45,
   });
+});
+
+it('keeps a packed bowl waiting until it starts, and out of the stats', () => {
+  let data = createInitialData(false);
+  data = saveSession(data, { ...s('late'), packed: true, coalSets: 1 }, false, '2026-12-27T20:00');
+  data = normalizeData(JSON.parse(JSON.stringify(data)));
+  expect([packedSessions(data.sessions).length, runningSessions(data.sessions).length]).toEqual([1, 0]);
+  expect(sessionStats(data).total).toBe(0);
+  const started = { ...data.sessions[0], ...startOf(START + 1_800_000) };
+  expect(packedSessions([started])).toEqual([]);
+  expect(elapsedSeconds(started, START + 1_860_000)).toBe(60);
+  expect(sessionStats({ ...data, sessions: [started] }).total).toBe(1);
 });

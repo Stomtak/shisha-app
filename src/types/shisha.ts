@@ -150,6 +150,10 @@ export interface SmokeSession {
   company?: string;
   rating: number; // 0 = unrated, 0.5..10
   notes: string;
+  /** Name of the person who packed it, when the session came from someone else */
+  packedBy?: string;
+  /** The bowl is packed and waits. `smokedAt` is then when it was packed. */
+  packed?: boolean;
   /** Still going on, counted from `smokedAt` */
   running?: boolean;
   /** How long it took */

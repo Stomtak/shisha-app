@@ -315,6 +315,7 @@ function Sessions() {
         )}
         <CountCard title="Favorite bowls" note="Number of sessions" rows={s.bowls} />
         <CountCard title="How you pack" note="Number of sessions" rows={s.packs} />
+        <CountCard title="Who packs for you" note="Number of sessions" rows={s.packedBy} />
         <CountCard title="Who you smoke with" note="Number of sessions" rows={s.company} />
       </Pair>
     </>

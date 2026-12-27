@@ -92,7 +92,7 @@ export function buildCatalog(lines: CatalogLine[], own: Tobacco[]): Catalog {
 }
 
 /** 0 is best, null is no match. Every typed word has to start a word or appear in the text. */
-function matchScore(text: string, query: string): number | null {
+export function matchScore(text: string, query: string): number | null {
   const key = searchKey(text);
   if (key === query) return 0;
   if (key.startsWith(query)) return 1;

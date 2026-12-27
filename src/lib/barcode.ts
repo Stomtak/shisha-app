@@ -160,12 +160,13 @@ const SCAN_EVERY_MS = 120;
 const MAX_SCAN_WIDTH = 1280;
 
 /**
- * Shows the camera in the video element and looks for a barcode until it finds one.
+ * Shows the camera in the video element and looks for a barcode or QR code until it finds one.
  * The returned function stops everything, also while the camera is still starting.
  */
 export function scanWithCamera(
   video: HTMLVideoElement,
   on: { ready: () => void; code: (code: string) => void; problem: (problem: CameraProblem) => void },
+  kind: 'barcode' | 'qr' = 'barcode',
 ): () => void {
   let stopped = false;
   let stream: MediaStream | undefined;
@@ -191,11 +192,11 @@ export function scanWithCamera(
     if (stopped) return stop();
     video.srcObject = stream;
     await video.play();
-    const [{ BrowserMultiFormatOneDReader }, { BarcodeFormat, DecodeHintType }] = await library;
+    const [{ BrowserMultiFormatOneDReader, BrowserQRCodeReader }, { BarcodeFormat, DecodeHintType }] = await library;
     if (stopped) return undefined;
     on.ready();
 
-    const reader = new BrowserMultiFormatOneDReader(
+    const reader = kind === 'qr' ? new BrowserQRCodeReader() : new BrowserMultiFormatOneDReader(
       new Map<number, unknown>([
         [
           DecodeHintType.POSSIBLE_FORMATS,
@@ -226,10 +227,11 @@ export function scanWithCamera(
         try {
           code = reader.decodeFromCanvas(canvas).getText();
         } catch {
-          code = findUpcE(context, width, height); // nothing else in this frame
+          // Nothing else in this frame
+          if (kind === 'barcode') code = findUpcE(context, width, height);
         }
-        // A blurry frame can be misread, so the same number has to be seen twice
-        if (code && code === previous) {
+        // A blurry barcode can be misread, so the same number has to be seen twice. A QR code checks itself.
+        if (code && (kind === 'qr' || code === previous)) {
           stop();
           on.code(code);
           return;

@@ -23,7 +23,24 @@ export function itemsOfMix(mix: Mix, tobaccos: Tobacco[], bowlGrams: number): Se
   }));
 }
 
-/** For 'mix:<id>' or 'tobacco:<id>'. Nothing for anything else. */
+type NewTobacco = Pick<Tobacco, 'brand' | 'flavor' | 'line'>;
+
+/** Stands for a tobacco that isn't in the diary, where otherwise its id would be. */
+export const pickOfNew = ({ brand, flavor, line }: NewTobacco) =>
+  `new:${JSON.stringify([brand, flavor, line ?? ''])}`;
+
+export function newPick(pick: string): NewTobacco | undefined {
+  if (!pick.startsWith('new:')) return undefined;
+  try {
+    const [brand, flavor, line] = JSON.parse(pick.slice(4)) as unknown[];
+    if (typeof brand !== 'string' || typeof flavor !== 'string' || !flavor.trim()) return undefined;
+    return { brand, flavor, line: typeof line === 'string' && line ? line : undefined };
+  } catch {
+    return undefined;
+  }
+}
+
+/** For 'mix:<id>', 'tobacco:<id>' or 'new:...'. Nothing for anything else. */
 export function itemsOfPick(
   pick: string,
   data: Pick<ShishaData, 'mixes' | 'tobaccos'>,
@@ -32,7 +49,10 @@ export function itemsOfPick(
   const mix = data.mixes.find((m) => `mix:${m.id}` === pick && !m.deleted);
   if (mix) return itemsOfMix(mix, data.tobaccos, bowlGrams);
   const tobacco = data.tobaccos.find((t) => `tobacco:${t.id}` === pick && !t.deleted);
-  if (!tobacco) return [];
+  if (!tobacco) {
+    const added = newPick(pick);
+    return added ? [{ brand: added.brand, flavor: added.flavor, grams: bowlGrams }] : [];
+  }
   const { id, brand, flavor } = tobacco;
   return [{ tobaccoId: id, brand, flavor, grams: bowlGrams }];
 }
@@ -134,7 +154,7 @@ export const tookFromStash = (s: SmokeSession) => s.items.some((i) => (i.deducte
 export function recentTotals(sessions: SmokeSession[], days: number, now = Date.now()) {
   const recent = sessions.filter((s) => {
     const age = now - Date.parse(s.smokedAt);
-    return !s.deleted && age >= 0 && age < days * DAY_MS;
+    return !s.deleted && !s.packed && age >= 0 && age < days * DAY_MS;
   });
   return { count: recent.length, grams: recent.reduce((sum, s) => sum + sessionGrams(s), 0) };
 }

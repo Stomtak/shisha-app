@@ -26,7 +26,6 @@ export function SyncExportView() {
   const mixesOn = useFeatures().mixes;
   const [includeMixes, setIncludeMixes] = useState(true);
   const [includeStash, setIncludeStash] = useState(false);
-  const [exportAuthor, setExportAuthor] = useState(data.settings.authorName || '');
   const [copied, setCopied] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
 
@@ -44,7 +43,7 @@ export function SyncExportView() {
         includeTobaccos,
         includeMixes: includeMixes && mixesOn,
         includeStash,
-        author: exportAuthor || data.settings.authorName || 'Friend',
+        author: data.settings.authorName.trim() || 'Friend',
       }),
       null,
       2,
@@ -180,10 +179,10 @@ export function SyncExportView() {
           </p>
 
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">Your Name (shown to friends)</label>
+            <label className="mb-1 block text-xs text-zinc-400">Your name, shown to friends here and on sessions you share</label>
             <input
-              value={exportAuthor}
-              onChange={(e) => setExportAuthor(e.target.value)}
+              value={data.settings.authorName}
+              onChange={(e) => updateSettings({ authorName: e.target.value })}
               placeholder="e.g. Honza"
               className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-rose-500 focus:outline-none"
             />

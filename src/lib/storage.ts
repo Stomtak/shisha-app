@@ -248,6 +248,8 @@ const repairSession = (s: SmokeSession): SmokeSession => ({
     deductedGrams: Math.max(0, Number(i.deductedGrams) || 0),
   })),
   rating: Math.min(10, Math.max(0, Number(s.rating) || 0)),
+  packedBy: optionalText(s.packedBy),
+  packed: s.packed === true && s.running !== true ? true : undefined,
   running: s.running === true ? true : undefined,
   minutes: numberIn(s.minutes, 1, MAX_SESSION_MINUTES),
   coalSets: numberIn(s.coalSets, 1, 50),

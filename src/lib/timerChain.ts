@@ -1,3 +1,4 @@
+import { base64UrlDecode, base64UrlEncode } from './base64Url';
 import type { AlarmTone, TimerPreset, TimerStep } from '../types/shisha';
 
 export function findStep(steps: TimerStep[], id: string): TimerStep | undefined {
@@ -24,17 +25,6 @@ const MAX_STEPS = 60;
 const short = (text: string) => [...text].slice(0, 80).join('').trim();
 
 type SharedStep = { l: string; s: number; r?: 1; t?: string; b?: number; n?: SharedStep[] };
-
-function base64UrlEncode(text: string): string {
-  let binary = '';
-  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function base64UrlDecode(text: string): string {
-  const binary = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
-  return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)));
-}
 
 export function encodeTimerLink(preset: Pick<TimerPreset, 'name' | 'steps'>, origin: string): string {
   const order = new Map<string, number>();

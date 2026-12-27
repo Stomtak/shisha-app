@@ -7,6 +7,7 @@ import { SessionModal } from './components/SessionModal';
 import { SessionsView } from './components/SessionsView';
 import { SettingsView } from './components/SettingsView';
 import { StatsView } from './components/StatsView';
+import { SharedSessionModal } from './components/SharedSessionModal';
 import { SharedTimerModal } from './components/SharedTimerModal';
 import { SyncExportView } from './components/SyncExportView';
 import { TimersView } from './components/TimersView';
@@ -100,6 +101,7 @@ export function App() {
           {quickRating && <QuickRateModal onClose={() => setQuickRating(false)} />}
           {sessionStart && <SessionModal {...sessionStart} onClose={closeSessionForm} />}
           <SharedTimerModal />
+          <SharedSessionModal />
           <UndoToast />
         </TimerProvider>
       </ShishaContext.Provider>

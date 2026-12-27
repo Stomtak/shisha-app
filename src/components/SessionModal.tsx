@@ -1,12 +1,16 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useFeatures } from '../store/useFeatures';
+import { useAddToDiary } from '../store/useLogBowl';
 import { MAX_SESSION_MINUTES } from '../lib/runningSession';
-import { itemsOfPick, rescaleItems, sessionGrams, tookFromStash } from '../lib/sessions';
+import { countNames } from '../lib/stats';
+import { nameOfPick } from '../lib/smokeSearch';
+import { itemsOfPick, newPick, rescaleItems, sessionGrams, tookFromStash } from '../lib/sessions';
 import { offerUndo } from '../lib/undo';
 import { useShishaStore } from '../store/useShishaStore';
 import { useTimers } from '../store/useTimerStore';
 import type { BowlSetupValue, Mix, SessionItem, SmokeSession, Tobacco } from '../types/shisha';
-import { BowlSetup, bowlSize, SmokeSelect, useBowlDefaults } from './BowlSetup';
+import { BowlSetup, bowlSize, useBowlDefaults } from './BowlSetup';
+import { SmokeSelect } from './SmokeSelect';
 import { Modal } from './Modal';
 import { RatingSlider } from './Rating';
 import { withoutEmpty } from './RoutinePack';
@@ -25,8 +29,8 @@ export function SessionModal({
   again,
   mix,
   tobacco,
+  pick,
   setup,
-  startNow = false,
   onSaved,
   onClose,
 }: {
@@ -36,29 +40,33 @@ export function SessionModal({
   again?: SmokeSession;
   mix?: Mix;
   tobacco?: Tobacco;
+  /** Any of these as 'mix:<id>', 'tobacco:<id>' or 'new:...' */
+  pick?: string;
   /** Bowl and packing already chosen, e.g. in a routine */
   setup?: BowlSetupValue;
-  /** Suggests to count the time from now on, e.g. at the end of a routine */
-  startNow?: boolean;
   onSaved?: () => void;
   onClose: () => void;
 }) {
   const formId = useId();
+  const formRef = useRef<HTMLFormElement>(null);
   const { data, upsertSession, deleteSession, updateSettings } = useShishaStore();
+  const addToDiary = useAddToDiary();
   const { startFromPreset, stopRun } = useTimers();
   const { settings } = data;
   const gramsMode = settings.stashMode === 'grams';
   const from = session ?? again;
 
   const mixes = data.mixes.filter((m) => !m.deleted);
-  const tobaccos = data.tobaccos.filter((t) => !t.deleted && !t.wishlist);
+  /** Who packed before, most often first */
+  const packers = countNames(data.sessions.map((s) => (s.deleted ? undefined : s.packedBy)), 20).map((c) => c.name);
   const timersOn = useFeatures().timers;
   const presets = timersOn ? data.timerPresets.filter((p) => !p.deleted) : [];
 
-  /** 'mix:<id>', 'tobacco:<id>', or 'keep' for what the given session already holds */
+  /** 'mix:<id>', 'tobacco:<id>', 'new:...', or 'keep' for what the given session already holds */
   const [choice, setChoice] = useState(
-    from ? 'keep' : mix ? `mix:${mix.id}` : tobacco ? `tobacco:${tobacco.id}` : '',
+    from ? 'keep' : mix ? `mix:${mix.id}` : tobacco ? `tobacco:${tobacco.id}` : (pick ?? ''),
   );
+  const firstMix = mix ?? mixes.find((m) => `mix:${m.id}` === pick);
   const defaultsFor = useBowlDefaults();
   const [bowlSetup, setBowlSetup] = useState<BowlSetupValue>(() =>
     from
@@ -68,40 +76,42 @@ export function SessionModal({
           packing: from.packing,
           gramsText: String(sessionGrams(from)),
         }
-      : (setup ?? defaultsFor(mix)),
+      : (setup ?? defaultsFor(firstMix)),
   );
   const [smokedAt, setSmokedAt] = useState(() =>
     toLocalInput(session?.smokedAt ?? new Date().toISOString()),
   );
   const [firstSmokedAt] = useState(smokedAt);
-  const [counting, setCounting] = useState(startNow);
+  /** A new session starts now, unless it is written down afterwards */
+  const [over, setOver] = useState(false);
   const [minutes, setMinutes] = useState(String(session?.minutes ?? ''));
   const [coalSets, setCoalSets] = useState(String(session?.coalSets ?? ''));
   /** The end is still to come, so there is nothing to rate or to measure yet */
-  const goingOn = session ? session.running === true : counting;
+  const goingOn = session ? session.running === true || session.packed === true : !over;
   const [rating, setRating] = useState(session?.rating ?? 0);
-  const [coals, setCoals] = useState(from?.coals ?? mix?.coals ?? '');
+  const [coals, setCoals] = useState(from?.coals ?? firstMix?.coals ?? '');
   const [company, setCompany] = useState(session?.company ?? '');
+  const [packedBy, setPackedBy] = useState(session?.packedBy ?? '');
   const [notes, setNotes] = useState(session?.notes ?? '');
   const [timerId, setTimerId] = useState(() =>
     session || !presets.some((p) => p.id === settings.sessionTimerId) ? '' : settings.sessionTimerId,
   );
-  /** null until the user decides: on in grams mode */
+  /** null until the user decides: on in grams mode, unless someone else packed it */
   const [deductChoice, setDeductChoice] = useState<boolean | null>(
     session ? tookFromStash(session) : null,
   );
   const deduct = gramsMode
-    ? (deductChoice ?? true)
+    ? (deductChoice ?? !packedBy.trim())
     : session !== undefined && tookFromStash(session); // checkmarks: leave it as it was
 
   const size = bowlSize(bowlSetup.gramsText);
   const chosenMix = mixes.find((m) => `mix:${m.id}` === choice);
-  const chosenTobacco = tobaccos.find((t) => `tobacco:${t.id}` === choice);
   const keeps = from !== undefined && choice === 'keep';
   const items = keeps ? rescaleItems(from.items, size) : itemsOfPick(choice, data, size);
   const title = keeps
     ? from.title
-    : (chosenMix?.name ?? (chosenTobacco ? `${chosenTobacco.brand} ${chosenTobacco.flavor}` : ''));
+    : nameOfPick(choice, data);
+  const added = keeps ? undefined : newPick(choice);
 
   /** In the stash right now, plus what this session already took */
   const available = (item: SessionItem) =>
@@ -118,9 +128,10 @@ export function SessionModal({
     if (picked.coals) setCoals(picked.coals);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const save = (later: boolean) => {
     if (items.length === 0 || size <= 0 || !smokedAt) return;
+    const diary = keeps ? {} : addToDiary(choice);
+    if (diary.id) items[0].tobaccoId = diary.id;
     const savedId = upsertSession(
       {
         id: session?.id,
@@ -130,6 +141,7 @@ export function SessionModal({
             ? (session?.smokedAt ?? new Date().toISOString())
             : new Date(smokedAt).toISOString(),
         title,
+        packedBy: packedBy.trim() || undefined,
         mixId: keeps ? from.mixId : chosenMix?.id,
         items,
         bowl: bowlSetup.bowl.trim() || undefined,
@@ -138,7 +150,8 @@ export function SessionModal({
         coals: coals.trim() || undefined,
         company: company.trim() || undefined,
         rating: goingOn ? (session?.rating ?? 0) : rating,
-        running: goingOn || undefined,
+        running: (session ? session.running : goingOn && !later) || undefined,
+        packed: (session ? session.packed : later) || undefined,
         minutes: goingOn ? undefined : Number(minutes) || undefined,
         coalSets: goingOn ? (session?.coalSets ?? 1) : Number(coalSets) || undefined,
         notes: notes.trim(),
@@ -150,11 +163,12 @@ export function SessionModal({
       if (sessionTimerId !== settings.sessionTimerId || size !== settings.lastBowlGrams) {
         updateSettings({ sessionTimerId, lastBowlGrams: size });
       }
-      const preset = presets.find((p) => p.id === timerId);
+      const preset = later ? undefined : presets.find((p) => p.id === timerId);
       const run = preset && startFromPreset(preset);
-      const done = counting ? 'Session started' : 'Session logged';
+      const done = later ? 'Bowl saved for later' : over ? 'Session logged' : 'Session started';
       offerUndo(preset ? `${done}, timer started` : done, () => {
         deleteSession(savedId);
+        diary.undo?.();
         if (run) stopRun(run);
       });
     }
@@ -175,35 +189,52 @@ export function SessionModal({
           >
             Cancel
           </button>
+          {!session && !over && (
+            <button
+              type="button" // not a submit button, or Enter in a field would press it
+              onClick={() => {
+                if (formRef.current?.reportValidity()) save(true);
+              }}
+              className="rounded-lg border border-zinc-700 px-3 py-2 text-sm font-medium text-zinc-200 hover:bg-zinc-800"
+            >
+              Start later
+            </button>
+          )}
           <button
             type="submit"
             form={formId}
             className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-medium text-white hover:bg-rose-500"
           >
-            {session
-              ? 'Save session'
-              : counting
-                ? 'Start session'
-                : timerId
-                  ? 'Log and start timer'
-                  : 'Log session'}
+            {session ? 'Save session' : over ? 'Log session' : 'Start session'}
           </button>
         </div>
       }
     >
-      <form id={formId} onSubmit={handleSubmit} className="space-y-4">
+      <form
+        ref={formRef}
+        id={formId}
+        onSubmit={(e) => {
+          e.preventDefault();
+          save(false);
+        }}
+        className="space-y-4"
+      >
         <SmokeSelect value={choice} onChange={pickWhat} keep={from?.title} />
         <BowlSetup
           items={items}
           value={bowlSetup}
           onChange={(patch) => setBowlSetup((now) => ({ ...now, ...patch }))}
           noteFor={(item) =>
-            deduct &&
-            available(item) < item.grams && (
+            added ? (
+              added.brand && (
+                <span className="block text-xs text-zinc-400">New, it will be added to your diary</span>
+              )
+            ) : deduct &&
+            available(item) < item.grams ? (
               <span className="block text-xs text-amber-300">
                 Only {available(item)}g in your stash
               </span>
-            )
+            ) : null
           }
         >
           {gramsMode ? (
@@ -250,14 +281,14 @@ export function SessionModal({
           <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-3">
             <input
               type="checkbox"
-              checked={counting}
-              onChange={(e) => setCounting(e.target.checked)}
+              checked={over}
+              onChange={(e) => setOver(e.target.checked)}
               className="h-4 w-4 shrink-0 accent-rose-500"
             />
             <span className="text-sm text-zinc-200">
-              I&apos;m smoking it now
+              I already smoked it
               <span className="block text-xs text-zinc-400">
-                Counts how long it takes and asks for the rating when you end it.
+                Otherwise the time is counted and you rate it at the end.
               </span>
             </span>
           </label>
@@ -267,8 +298,8 @@ export function SessionModal({
           <RatingSlider label="Rating (you can add it later)" value={rating} onChange={setRating} />
         )}
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1.5fr_1fr_1fr]">
-          <label className="block min-w-0">
+        <div className="grid grid-cols-2 gap-3">
+          <label className="col-span-2 block min-w-0">
             <span className={LABEL}>When</span>
             <input
               type="datetime-local"
@@ -295,6 +326,26 @@ export function SessionModal({
               placeholder="Who joined"
               className={FIELD}
             />
+          </label>
+          <label className="col-span-2 block min-w-0">
+            <span className={LABEL}>Packed by</span>
+            <input
+              value={packedBy}
+              maxLength={60}
+              list={`${formId}-packers`}
+              autoComplete="off"
+              onChange={(e) => setPackedBy(e.target.value)}
+              placeholder="Leave empty if it was you"
+              className={FIELD}
+            />
+            <span className="mt-1 block text-xs text-zinc-400">
+              A friend or a lounge. Then it doesn&apos;t come out of your stash.
+            </span>
+            <datalist id={`${formId}-packers`}>
+              {packers.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
           </label>
         </div>
 

@@ -3,16 +3,19 @@ import { ArrowLeft, Check, CheckCircle2, Circle, Dices, Edit3, Flame, Play, Skip
 import {
   currentStep,
   finishStep,
+  packedBowls,
   previousStep,
   reopenStep,
   type RoutineProgress,
 } from '../lib/routine';
+import { nameOfPick } from '../lib/smokeSearch';
 import { onceOnly } from '../lib/undo';
 import { useShishaStore } from '../store/useShishaStore';
 import { useFeatures } from '../store/useFeatures';
 import { formatSeconds, useTimers } from '../store/useTimerStore';
 import type { Routine } from '../types/shisha';
 import { Modal } from './Modal';
+import { RoutineBowls } from './RoutineBowls';
 import { RoutinePack } from './RoutinePack';
 import { RunningSessions } from './RunningSessions';
 import { SessionModal } from './SessionModal';
@@ -54,11 +57,11 @@ export function RoutineRunner({
     if (step) onProgress(finishStep(progress, step.id, how));
   };
 
-  const [pickKind, pickId] = (progress.pick ?? '').split(':');
-  const mix = pickKind === 'mix' ? data.mixes.find((m) => m.id === pickId && !m.deleted) : undefined;
-  const tobacco =
-    pickKind === 'tobacco' ? data.tobaccos.find((t) => t.id === pickId && !t.deleted) : undefined;
-  const pickName = mix?.name ?? (tobacco && `${tobacco.brand} ${tobacco.flavor}`);
+  const bowls = packedBowls(progress);
+  const pickName = [...(progress.bowls ?? []).map((b) => b.pick), progress.pick ?? '']
+    .map((pick) => nameOfPick(pick, data))
+    .filter(Boolean)
+    .join(', ');
   const preset =
     step?.action === 'timer'
       ? data.timerPresets.find((p) => p.id === step.timerId && !p.deleted)
@@ -106,7 +109,9 @@ export function RoutineRunner({
           />
         </div>
 
-        <div aria-live="polite" className={`text-center ${step?.action === 'pack' ? 'py-4' : 'py-8'}`}>
+        <div aria-live="polite" className={`text-center ${
+            step?.action === 'pack' || (step?.action === 'session' && bowls.length > 1) ? 'py-4' : 'py-8'
+          }`}>
           <h3 className="break-words text-2xl font-bold text-zinc-100">
             {step ? step.label : 'Ready. Enjoy!'}
           </h3>
@@ -168,21 +173,23 @@ export function RoutineRunner({
           {step?.action === 'pack' && (
             <RoutinePack
               key={step.id}
-              pick={progress.pick ?? ''}
-              setup={progress.setup}
-              onChange={(pick, setup) =>
-                onProgress({ ...progress, pick: pick || undefined, setup })
+              state={{ bowls: progress.bowls ?? [], pick: progress.pick ?? '', setup: progress.setup }}
+              onChange={({ pick, ...rest }) =>
+                onProgress({ ...progress, ...rest, pick: pick || undefined })
               }
-              onDone={(pick, setup) =>
+              onDone={({ pick, ...rest }) =>
                 onProgress({
                   ...finishStep(progress, step.id, 'done'),
+                  ...rest,
                   pick: pick || undefined,
-                  setup,
                 })
               }
             />
           )}
-          {step?.action === 'session' && (
+          {step?.action === 'session' && bowls.length > 1 && (
+            <RoutineBowls key={step.id} bowls={bowls} onDone={() => finish()} />
+          )}
+          {step?.action === 'session' && bowls.length <= 1 && (
             <button type="button" onClick={() => onceOnly(() => setOpen('session'))} className={PRIMARY}>
               <Flame className="h-5 w-5" /> Start the session
             </button>
@@ -273,10 +280,8 @@ export function RoutineRunner({
       )}
       {open === 'session' && (
         <SessionModal
-          mix={mix}
-          tobacco={tobacco}
-          setup={progress.setup}
-          startNow
+          pick={bowls[0]?.pick ?? progress.pick}
+          setup={bowls[0]?.setup ?? progress.setup}
           onSaved={() => finish()}
           onClose={() => setOpen(null)}
         />

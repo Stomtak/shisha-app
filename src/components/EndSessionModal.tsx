@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { MAX_SESSION_MINUTES } from '../lib/runningSession';
+import { MAX_SESSION_MINUTES, packedSessions, runningSessions } from '../lib/runningSession';
 import { useShishaStore } from '../store/useShishaStore';
 import { useTimers } from '../store/useTimerStore';
 import { Modal } from './Modal';
@@ -19,7 +19,10 @@ export function EndSessionModal({ sessionId, onClose }: { sessionId: string; onC
   const [minutes, setMinutes] = useState(String(session?.minutes ?? ''));
   const [sets, setSets] = useState(String(session?.coalSets ?? 1));
   const [notes, setNotes] = useState(session?.notes ?? '');
-  const [stopTimers, setStopTimers] = useState(true);
+  // Another bowl may still need them
+  const [stopTimers, setStopTimers] = useState(
+    () => runningSessions(data.sessions).length + packedSessions(data.sessions).length === 0,
+  );
   if (!session) return null;
 
   return (

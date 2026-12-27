@@ -10,7 +10,9 @@ import { BowlDrawing } from './BowlDrawing';
 import { MixSwatch } from './MixDonut';
 import { RatingBadge } from './Rating';
 import { RunningSessions } from './RunningSessions';
+import { ScanSession } from './ScanSession';
 import { SessionModal } from './SessionModal';
+import { ShareSessionButton } from './ShareSessionButton';
 
 const PAGE = 30;
 
@@ -32,9 +34,10 @@ function SessionCard({
     session.bowl,
     session.pack,
     session.coals && `coals ${session.coals}`,
-    session.coalSets && !session.running && `${session.coalSets} ${session.coalSets === 1 ? 'set' : 'sets'} of coals`,
+    session.coalSets && !session.running && !session.packed && `${session.coalSets} ${session.coalSets === 1 ? 'set' : 'sets'} of coals`,
     session.minutes && formatLength(session.minutes),
     session.company && `with ${session.company}`,
+    session.packedBy && `packed by ${session.packedBy}`,
   ].filter(Boolean);
 
   const remove = () =>
@@ -63,9 +66,9 @@ function SessionCard({
             <p className="mt-0.5 break-words text-xs text-zinc-400">{details.join(' · ')}</p>
           )}
         </div>
-        {session.running ? (
+        {session.running || session.packed ? (
           <span className="shrink-0 rounded-lg bg-rose-500/15 px-2.5 py-1.5 text-xs font-medium text-rose-300">
-            Smoking now
+            {session.running ? 'Smoking now' : 'Packed'}
           </span>
         ) : session.rating > 0 ? (
           <RatingBadge rating={session.rating} />
@@ -119,6 +122,7 @@ function SessionCard({
         >
           <RotateCcw className="h-3.5 w-3.5" /> Smoke again
         </button>
+        <ShareSessionButton session={session} className={ICON_BUTTON} />
         <button type="button" onClick={onEdit} aria-label={`Edit ${session.title} session`} className={ICON_BUTTON}>
           <Edit3 className="h-4 w-4" />
         </button>
@@ -157,13 +161,16 @@ export function SessionsView() {
               : 'What you smoked, from which bowl and how it was packed'}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setOpen({ mode: 'new' })}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-sm font-medium text-white shadow hover:bg-rose-500"
-        >
-          <Plus className="h-4 w-4" /> New session
-        </button>
+        <div className="flex gap-2">
+          <ScanSession />
+          <button
+            type="button"
+            onClick={() => setOpen({ mode: 'new' })}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-sm font-medium text-white shadow hover:bg-rose-500"
+          >
+            <Plus className="h-4 w-4" /> New session
+          </button>
+        </div>
       </div>
 
       <RunningSessions />

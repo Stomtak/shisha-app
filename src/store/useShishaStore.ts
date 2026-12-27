@@ -55,7 +55,7 @@ interface ShishaContextValue {
   /** Changes a few fields that have nothing to do with the stash, e.g. the rating. */
   patchSession: (
     id: string,
-    patch: Partial<Pick<SmokeSession, 'running' | 'minutes' | 'coalSets' | 'rating' | 'notes'>>,
+    patch: Partial<Pick<SmokeSession, 'smokedAt' | 'packed' | 'running' | 'minutes' | 'coalSets' | 'rating' | 'notes'>>,
   ) => void;
   /** Gives the grams back to the stash. */
   deleteSession: (id: string) => void;

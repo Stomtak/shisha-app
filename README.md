@@ -15,6 +15,7 @@ Offline-first, zero-backend PWA for tracking hookah tobaccos, mix recipes, coal 
 - **Prepare a hookah**: a routine on the home screen leads you step by step, with a checklist, timers and a spin of what to smoke. Every step can be changed.
 - **Sessions**: log a mix or tobacco with your own bowl and packing. Takes the grams out of your stash and can start a timer.
 - **Stats**: your ratings, stash, sessions, mixes and how closely your ratings match your friends'.
+- **Sharing a session**: a QR code or link brings a session into other people's diaries, with the name of who packed it. Nothing goes through a server, the session is in the link itself.
 - **Only what you use**: turn off mixes, sessions, timers, stats or the preparation routine, on one device or on all of them. The data stays.
 - **What should I smoke?**: spin a reel of everything in your stash. Higher ratings have better odds.
 - **Grams per ingredient**: enter your bowl size on a mix and see how much of each tobacco to weigh.
@@ -82,3 +83,5 @@ Or connect directly to your Nextcloud WebDAV sync file:
   }
 }
 ```
+
+What changed in each version is in the [changelog](CHANGELOG.md).

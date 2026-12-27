@@ -91,3 +91,13 @@ it('has numbers, not NaN, for an empty diary', () => {
   for (const s of [ratingStats([]), stashStats(data), sessionStats(data), mixStats(data)])
     expect(JSON.stringify(s)).not.toMatch(/null|NaN/);
 });
+
+it('does not count a bowl from a lounge as your cost, but as smoked', () => {
+  const items = [{ brand: 'B', flavor: 'a', grams: 10, tobaccoId: 'a' }];
+  const s = sessionStats({
+    tobaccos: [t('a', 8, { packPrice: 200, packGrams: 50 })],
+    mixes: [],
+    sessions: [session(NOW, { items }), session(NOW, { items, packedBy: 'Lounge' })],
+  }, NOW);
+  expect(s).toMatchObject({ total: 2, grams: 20, spent: 40, packedBy: [{ name: 'Lounge', count: 1 }] });
+});

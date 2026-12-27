@@ -144,7 +144,8 @@ export function stashStats({ tobaccos, settings }: ShishaData, now = new Date())
 }
 
 export function sessionStats(data: Pick<ShishaData, 'sessions' | 'tobaccos' | 'mixes'>, now = new Date()) {
-  const sessions = data.sessions.filter((s) => !s.deleted);
+  // A packed bowl isn't smoked yet
+  const sessions = data.sessions.filter((s) => !s.deleted && !s.packed);
   const tobaccoOf = new Map(data.tobaccos.map((t) => [t.id, t]));
   const items = sessions.flatMap((s) => s.items);
   const withGrams = sessions.map(sessionGrams).filter((g) => g > 0);
@@ -190,14 +191,18 @@ export function sessionStats(data: Pick<ShishaData, 'sessions' | 'tobaccos' | 'm
         ? total(timed.map((s) => s.minutes ?? 0)) / total(timed.map((s) => s.coalSets ?? 0))
         : 0,
     last30: recentTotals(sessions, 30, now.getTime()).count,
-    /** Only counts tobaccos with a known price */
-    spent: items.reduce((s, i) => s + i.grams * gramPrice(tobaccoOf.get(i.tobaccoId ?? '')), 0),
+    /** Only own bowls and tobaccos with a known price */
+    spent: sessions
+      .filter((s) => !s.packedBy)
+      .flatMap((s) => s.items)
+      .reduce((s, i) => s + i.grams * gramPrice(tobaccoOf.get(i.tobaccoId ?? '')), 0),
     months: perMonth(sessions.map((s) => s.smokedAt), now),
     days,
     tobaccos: [...smoked.values()].sort((a, b) => b.count - a.count || b.grams - a.grams).slice(0, 8),
     mixes: countNames(sessions.map((s) => nameOfMix(s) || undefined), 5),
     bowls: countNames(sessions.map((s) => s.bowl), 5),
     packs: countNames(sessions.map((s) => s.pack), 5),
+    packedBy: countNames(sessions.map((s) => s.packedBy), 5),
     company: countNames(sessions.flatMap((s) => s.company?.split(',') ?? []), 5),
     best: byRating(sessions).slice(0, 5),
   };
