@@ -2,6 +2,12 @@
 
 What changed in each version of [Shisha Diary](https://tabak.stotak.cz). The version you are using is at the bottom of the sidebar, on a phone at the bottom of Settings.
 
+## 0.4.3
+
+*27 December 2026*
+
+- Skip redundant cloud uploads when nothing changed during background sync and automatically retry Nextcloud WebDAV `423 Locked` responses with backoff.
+
 ## 0.4.2
 
 *27 December 2026*

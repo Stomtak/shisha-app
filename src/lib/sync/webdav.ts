@@ -28,12 +28,33 @@ function getParentUrl(fullUrl: string): string | null {
   return fullUrl.slice(0, idx);
 }
 
+const LOCK_RETRY_DELAYS_MS = [350, 750, 1500, 2500];
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Retries Nextcloud transactional file locks (423 Locked) and transient 503s with jittered backoff. */
+async function fetchWithLockRetry(
+  url: string,
+  init: RequestInit,
+  delays = LOCK_RETRY_DELAYS_MS,
+): Promise<Response> {
+  let res = await fetch(url, init);
+  for (let i = 0; i < delays.length && (res.status === 423 || res.status === 503); i++) {
+    const jitter = Math.round(Math.random() * 150);
+    await wait(delays[i] + jitter);
+    res = await fetch(url, init);
+  }
+  return res;
+}
+
 export class WebDavSyncProvider implements CloudSyncProvider {
   readonly id = 'webdav';
   private readonly config: WebDavConfig;
+  private readonly retryDelays: number[];
 
-  constructor(config: WebDavConfig) {
+  constructor(config: WebDavConfig, retryDelays = LOCK_RETRY_DELAYS_MS) {
     this.config = config;
+    this.retryDelays = retryDelays;
   }
 
   private get headers(): Record<string, string> {
@@ -59,12 +80,16 @@ export class WebDavSyncProvider implements CloudSyncProvider {
   private async photoFetch(url: string, method: string, body?: Blob): Promise<Response> {
     let res: Response;
     try {
-      res = await fetch(url, {
-        method,
-        headers: { ...this.headers, ...(method === 'PROPFIND' ? { Depth: '1' } : {}) },
-        body,
-        cache: 'no-store',
-      });
+      res = await fetchWithLockRetry(
+        url,
+        {
+          method,
+          headers: { ...this.headers, ...(method === 'PROPFIND' ? { Depth: '1' } : {}) },
+          body,
+          cache: 'no-store',
+        },
+        this.retryDelays,
+      );
     } catch {
       throw new Error(`The server did not allow ${method} for photos. Check its CORS settings.`);
     }
@@ -91,7 +116,6 @@ export class WebDavSyncProvider implements CloudSyncProvider {
     },
     upload: async (id, photo) => {
       if (!this.folderMade) {
-        // Fails when it exists already, which is fine
         await fetch(this.photoFolder, { method: 'MKCOL', headers: this.headers }).catch(() => undefined);
         this.folderMade = true;
       }
@@ -110,11 +134,15 @@ export class WebDavSyncProvider implements CloudSyncProvider {
 
   async pull(): Promise<ShishaData | null> {
     try {
-      const res = await fetch(this.targetUrl, {
-        method: 'GET',
-        headers: this.headers,
-        cache: 'no-store',
-      });
+      const res = await fetchWithLockRetry(
+        this.targetUrl,
+        {
+          method: 'GET',
+          headers: this.headers,
+          cache: 'no-store',
+        },
+        this.retryDelays,
+      );
       if (res.status === 404) return null;
       if (!res.ok) {
         throw new Error(`WebDAV GET failed (${res.status} ${res.statusText})`);
@@ -133,20 +161,22 @@ export class WebDavSyncProvider implements CloudSyncProvider {
   async push(data: ShishaData): Promise<void> {
     const url = this.targetUrl;
     const parent = getParentUrl(url);
+    const init: RequestInit = {
+      method: 'PUT',
+      headers: {
+        ...this.headers,
+        'Content-Type': 'application/json; charset=utf-8',
+      },
+      body: JSON.stringify(data, null, 2),
+    };
 
     try {
-      if (parent) {
-        // Best-effort create parent folder; 405/301/409 means it already exists.
+      let res = await fetchWithLockRetry(url, init, this.retryDelays);
+      // Only create parent folder when missing (404/409); avoids extra directory locks on every write
+      if ((res.status === 404 || res.status === 409) && parent) {
         await fetch(parent, { method: 'MKCOL', headers: this.headers }).catch(() => undefined);
+        res = await fetchWithLockRetry(url, init, this.retryDelays);
       }
-      const res = await fetch(url, {
-        method: 'PUT',
-        headers: {
-          ...this.headers,
-          'Content-Type': 'application/json; charset=utf-8',
-        },
-        body: JSON.stringify(data, null, 2),
-      });
       if (!res.ok) {
         throw new Error(`WebDAV PUT failed (${res.status} ${res.statusText})`);
       }

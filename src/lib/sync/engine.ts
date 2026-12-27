@@ -52,6 +52,25 @@ export async function forFile(
   return Object.keys(photos).length > 0 ? { ...file, photos } : file;
 }
 
+/** Canonical remote-facing payload without volatile export metadata, for change detection. */
+export function remoteComparable(data: ShishaData): string {
+  const { exportedAt: _at, exportedBy: _by, photos: _photos, settings, ...rest } = data;
+  const {
+    hiddenHere: _hiddenHere,
+    syncProvider: _provider,
+    autoSyncEnabled: _auto,
+    webdav: _webdav,
+    gdrive: _gdrive,
+    ...sharedSettings
+  } = settings ?? ({} as ShishaData['settings']);
+  return JSON.stringify({ ...rest, settings: sharedSettings });
+}
+
+export function sameRemoteDiary(merged: ShishaData, remote: ShishaData | null): boolean {
+  if (!remote) return false;
+  return remoteComparable(merged) === remoteComparable(remote);
+}
+
 export async function runCloudSync(
   localData: ShishaData,
   interactive = true,
@@ -77,7 +96,10 @@ export async function runCloudSync(
     return result();
   }
 
-  await provider.push(forRemote(merged));
+  // Skip PUT when remote already holds the exact merged diary (prevents Nextcloud 423 lock storms during polling)
+  if (!sameRemoteDiary(merged, remote)) {
+    await provider.push(forRemote(merged));
+  }
   hooks.onMerged?.(merged);
   // Trouble with photos must not look like the diary didn't sync
   const photos = await syncPhotos(merged.tobaccos, provider.photos, {
