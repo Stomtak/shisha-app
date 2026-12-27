@@ -2,6 +2,12 @@
 
 What changed in each version of [Shisha Diary](https://tabak.stotak.cz). The version you are using is at the bottom of the sidebar, on a phone at the bottom of Settings.
 
+## 0.4.6
+
+*27 December 2026*
+
+- Render modals via a portal to `document.body` so dialogs opened from the sidebar footer (like Privacy and cookies) always appear above main page content such as the search bar.
+
 ## 0.4.5
 
 *27 December 2026*

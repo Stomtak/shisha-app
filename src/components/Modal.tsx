@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 const openModals: symbol[] = [];
@@ -48,7 +49,7 @@ export function Modal({
     return () => previous?.focus?.();
   }, []);
 
-  return (
+  const dialog = (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-xs sm:p-4">
       <div
         ref={panelRef}
@@ -77,4 +78,7 @@ export function Modal({
       </div>
     </div>
   );
+
+  // Portal to document.body so modals opened inside sticky/overflow containers (like the sidebar) never paint behind main content
+  return typeof document !== 'undefined' ? createPortal(dialog, document.body) : dialog;
 }
