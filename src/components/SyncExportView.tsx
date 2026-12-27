@@ -16,6 +16,7 @@ import {
 } from '../lib/sync/localfile';
 import { useShishaStore } from '../store/useShishaStore';
 import type { ExportBundle, ImportStrategy, SyncProviderType } from '../types/shisha';
+import { GoogleDriveHelp } from './GoogleDriveHelp';
 
 export function SyncExportView() {
   const { data, syncStatus, updateSettings, importBundle, syncNow } = useShishaStore();
@@ -397,10 +398,15 @@ export function SyncExportView() {
 
         {provider === 'gdrive' && (
           <div className="grid grid-cols-1 gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-4 sm:grid-cols-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2">
+              <p className="min-w-0 flex-1 basis-48 text-xs text-zinc-300">
+                Your diary goes into a hidden folder that only this app can open. Google needs a free
+                Client ID for it.
+              </p>
+              <GoogleDriveHelp />
+            </div>
             <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs text-zinc-400">
-                Google OAuth2 Web Client ID (uses hidden drive.appdata folder, zero backend)
-              </label>
+              <label className="mb-1 block text-xs text-zinc-400">Client ID</label>
               <input
                 value={data.settings.gdrive?.clientId ?? ''}
                 onChange={(e) =>

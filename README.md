@@ -11,7 +11,7 @@ Offline-first, zero-backend PWA for tracking hookah tobaccos, mix recipes, coal 
   - **Checkmark mode**: simple In Stash / Out of Stock toggle.
   - **Grams mode**: track remaining grams per tobacco with quick `-15g` / `+25g` buttons and low-stock threshold.
 - **Brand and flavor suggestions**: a built-in list fills in brand, line, leaf type and tags while you type. It is a plain file, [`src/data/tobaccos.json`](src/data/tobaccos.json), so adding a missing flavor is a one-line edit.
-- **Age check**: asks visitors whether they are 18+ and remembers the answer in one cookie, `shisha_is_adult`.
+- **Age check and privacy**: asks visitors whether they are 18+ and remembers the answer in one cookie, `shisha_is_adult`. What is stored and who runs the site is in [`PrivacyModal.tsx`](src/components/PrivacyModal.tsx). **If you host your own copy, change `OPERATOR` there.**
 - **Prepare a hookah**: a routine on the home screen leads you step by step, with a checklist, timers and a spin of what to smoke. Every step can be changed.
 - **Sessions**: log a mix or tobacco with your own bowl and packing. Takes the grams out of your stash and can start a timer.
 - **Taste**: your rating spread, best brands, favourite flavors, tobaccos still waiting for a rating, and how closely your ratings match your friends'.

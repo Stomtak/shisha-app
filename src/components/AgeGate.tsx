@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { PrivacyLink } from './PrivacyModal';
 import { ageCookie, parseAgeAnswer, type AgeAnswer } from '../lib/ageCookie';
 
 const NOTICE_KEY = 'shisha-cookie-notice-seen';
@@ -20,7 +21,11 @@ function CookieNotice() {
       className="fixed inset-x-3 bottom-[4.5rem] z-40 mx-auto flex max-w-2xl items-center justify-between gap-4 rounded-2xl border border-zinc-700 bg-zinc-900 p-4 shadow-2xl md:bottom-4"
     >
       <p className="text-sm text-zinc-300">
-        We use one cookie, to remember whether you are 18 or older. No tracking and no ads.
+        Your diary and settings are stored in this browser, and one cookie remembers your answer to
+        the 18+ question. No tracking and no ads.{' '}
+        <PrivacyLink className="font-medium text-zinc-100 underline underline-offset-2 hover:text-white">
+          Privacy and cookies
+        </PrivacyLink>
       </p>
       <button
         type="button"
@@ -98,6 +103,10 @@ export function AgeGate({ children }: { children: ReactNode }) {
                 Yes, I&apos;m 18+
               </button>
             </div>
+            {/* A choice may be remembered this long only when it says so right here */}
+            <p className="mt-3 max-w-xs text-xs text-zinc-400">
+              Your answer is kept in a cookie: Yes for a year, No until you close the browser.
+            </p>
           </>
         )}
       </main>

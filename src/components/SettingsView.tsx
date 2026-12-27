@@ -2,6 +2,7 @@ import { Bot, Check, Copy, RotateCcw, Sliders } from 'lucide-react';
 import { useState } from 'react';
 import { useShishaStore } from '../store/useShishaStore';
 import type { StashMode } from '../types/shisha';
+import { AppFooter } from './AppFooter';
 import { SettingsAlarm } from './SettingsAlarm';
 import { SettingsNumberField } from './SettingsNumberField';
 import { SettingsLeaf } from './SettingsPreferences';
@@ -176,6 +177,11 @@ export function SettingsView() {
           </button>
         </div>
       </section>
+
+      {/* On a computer this is in the sidebar */}
+      <div className="md:hidden">
+        <AppFooter />
+      </div>
     </div>
   );
 }

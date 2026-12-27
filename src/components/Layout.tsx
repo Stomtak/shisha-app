@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { doneLabel, formatSeconds, useTimers } from '../store/useTimerStore';
 
+import { AppFooter } from './AppFooter';
+
 export type NavTab = 'all' | 'tobaccos' | 'mixes' | 'ratings' | 'sessions' | 'timers' | 'sync' | 'settings';
 
 const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
@@ -42,7 +44,7 @@ export function Layout({
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 md:flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-60 shrink-0 flex-col border-r border-zinc-800/80 bg-zinc-950 p-4 md:flex">
+      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col overflow-y-auto border-r border-zinc-800/80 bg-zinc-950 p-4 md:flex">
         <div className="mb-6 flex items-center gap-2.5 px-2">
           <img src="./icon.svg" alt="" className="h-8 w-8 rounded-lg" />
           <div>
@@ -86,9 +88,10 @@ export function Layout({
           })}
         </nav>
 
+        <div className="mt-auto space-y-3 pt-6">
         {/* Mini active timer widget in sidebar */}
         {nextTimer && (
-          <div className="mt-auto rounded-2xl border border-zinc-800 bg-zinc-900/70 p-3">
+          <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-3">
             <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
               Next Timer
             </div>
@@ -100,6 +103,8 @@ export function Layout({
             </div>
           </div>
         )}
+        <AppFooter />
+        </div>
       </aside>
 
       {/* Main Content */}
