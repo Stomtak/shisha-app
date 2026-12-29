@@ -1,7 +1,8 @@
 {
   "Adalya": {
     "Ice Lie on the Rocks": "Ice Lime on the Rocks",
-    "Blue Bubles": "Blue Buble"
+    "Blue Bubles": "Blue Buble",
+    "Blue Mln": "Blue Melo"
   },
   "Azure": {
     "Bermuda Mnt": "Bermuda Mint",
@@ -36,7 +37,8 @@
     "Grpmania": "Grape Mania",
     "Napa Grp": "Napa Grape",
     "Lmn Mffin": "Lemon Muffin",
-    "Chrry Mffin": "Cherry Muffin"
+    "Chrry Mffin": "Cherry Muffin",
+    "Cmom Ckies": "Cinnamon Cookies"
   },
   "BlackBurn": {
     "Shok Apl": "Apple Shock",
@@ -51,13 +53,28 @@
     "Red Orng": "Red Orange",
     "White Grpe": "White Grape",
     "LMN Swits": "Lemon Sweets",
-    "Chr Garden": "Cherry Garden"
+    "Chr Garden": "Cherry Garden",
+    "Shock Green": "Apple Shock",
+    "Shocked Green": "Apple Shock",
+    "Shocked Current": "Shock Currant",
+    "Shok Anas": "Ananas Shock",
+    "Shok Lemn": "Lemon Shock",
+    "Shok Raserry": "Raspberry Shock",
+    "Black Hola": "Black Cola",
+    "Brauny": "Brownie",
+    "Juzy Smoozy": "Juicy Smoothie",
+    "Raserry": "Raspberry",
+    "Raspberries": "Raspberry",
+    "Smth Merry": "Something Berry",
+    "Smth Trop": "Something Tropical",
+    "Epic Yougurt": "Epic Yogurt",
+    "Carribean Heavy": "Caribbean Heavy"
   },
   "Bonche": {
-    "Bartender Sing Sling": "Bartender- Singapore Sling",
-    "Bartender Mnt Julp": "Bartender- Mint Julep",
-    "Bartender Jimlet": "Bartender-Gimlet",
-    "Bartender Clava Club": "Bartender- Clover Club",
+    "Bartender Sing Sling": "Bartender - Singapore Sling",
+    "Bartender Mnt Julp": "Bartender - Mint Julep",
+    "Bartender Jimlet": "Bartender - Gimlet",
+    "Bartender Clava Club": "Bartender - Clover Club",
     "Seesm": "Sesame",
     "Peer": "Pear",
     "Keewi": "Kiwi",
@@ -86,7 +103,12 @@
     "Carml": "Caramel",
     "Blubrry": "Blueberry",
     "Blc Crnt": "Black Currant",
-    "Barmrry": "Barberry"
+    "Barmrry": "Barberry",
+    "Browie": "Brownie",
+    "Mamgo": "Mango",
+    "Oragne": "Orange",
+    "Bergano": "Bergamot",
+    "Salano": "Salami"
   },
   "Darkside": {
     "Bana-Nscr": "Bana-Nascar",
@@ -114,12 +136,15 @@
     "Wild B": "Wildberry",
     "Mlt Frt": "Mlty Frty",
     "Petrol Headz": "Petrolhead",
-    "Pinkmnia": "Pnkmania"
+    "Pinkmnia": "Pnkmania",
+    "Wildery": "Wildberry"
   },
   "Deus": {
     "Jazzmin Pir": "Jasmine Pear",
     "Trpic Soda": "Tropic Soda",
-    "Yzu": "Yuzu"
+    "Yzu": "Yuzu",
+    "Blackmerry Win": "Blackberry Wine",
+    "Rasmerry": "Raspberry"
   },
   "Dozaj": {
     "Pinpple Smthie": "Pnpl Smthie",
@@ -128,7 +153,8 @@
     "Ice Cl": "Ice Cola",
     "Frsst Brry": "Frst Brry",
     "Darth Wader": "Dart Wader",
-    "Ice Tngrn Blbrry": "Ice Tngrnne Blbrry"
+    "Ice Tngrn Blbrry": "Ice Tngrnne Blbrry",
+    "Pinapple": "Pineapple"
   },
   "Element": {
     "Bananero Air": "Bananerro",
@@ -149,14 +175,33 @@
     "Morozz": "Moroz",
     "Peer": "Pear",
     "Piach": "Peach",
-    "Pinappl": "Pineapple"
+    "Pinappl": "Pineapple",
+    "Niormelon": "NoirMelon",
+    "Noirmlon": "NoirMelon",
+    "Maraguya": "Maraquya"
+  },
+  "Fumari": {
+    "Red Gummy Bear": "Red Gummi Bear",
+    "White Gummy Bear": "White Gummi Bear",
+    "Razzberry Blizz": "Razzberry Bliss",
+    "Peach N Honey": "Peaches N Honey"
+  },
+  "Hide": {
+    "Watermelo": "Watermelio",
+    "Forrest Bounty": "Forest Bounty",
+    "Dark Ananana": "Ananana",
+    "Dark Pheechee": "Pheechee"
+  },
+  "Hookafina": {
+    "Tutti Fruiti": "Tutti Frutti"
   },
   "Jibiar": {
     "Grpt": "Grapefruit",
     "Ic Cit Mnt": "Ice Citrus Mint",
     "Ic Col": "Ice Cola",
     "Ic Stw Rasp": "Ice Strawberry Raspberry",
-    "Sw Wat": "Sweet Watermelon"
+    "Sw Wat": "Sweet Watermelon",
+    "Sinderrella": "Sindrella"
   },
   "Jo!": {
     "Blueber1": "Bluber1"
@@ -185,6 +230,10 @@
     "Black Feij": "Black Feijoa",
     "Pomberr Chai": "Pomeberry Chai",
     "White Urus": "White Russian"
+  },
+  "Mazaya": {
+    "Iced Gum": "Ice Gum",
+    "Iced Mint": "Ice Mint"
   },
   "MustHave": {
     "Apl Drops": "Apple Drops",
@@ -247,7 +296,12 @@
     "Straw Brri": "Strawberry",
     "Straw Lych": "Strawberry Lychee",
     "Swit Pch": "Sweet Peach",
-    "Black Orng": "Black Orange"
+    "Black Orng": "Black Orange",
+    "Jumamgo": "Jumango",
+    "Alova": "Aloha"
+  },
+  "Nakhla": {
+    "Two Apples": "Double Apple"
   },
   "Overdozz": {
     "Lusidrem": "Lusidream",
@@ -259,7 +313,8 @@
     "Yzu-Hney": "Yuzu-Honey",
     "Skeetl": "Skittles",
     "Grapfru": "Grapefruit",
-    "Bitr Cheri": "Bitter Cherry"
+    "Bitr Cheri": "Bitter Cherry",
+    "Tropic Mamba": "Tropical Mamba"
   },
   "Sarma": {
     "Blubrr": "Blueberries",
@@ -288,7 +343,8 @@
   "Sebero": {
     "Bub frut": "Bubble Fruit",
     "Coki Monster": "Cookie Monster",
-    "Lem waff": "Lemon Waffles"
+    "Lem waff": "Lemon Waffles",
+    "Artic": "Arctic"
   },
   "Serbetli": {
     "Blackbrri": "Blackberry",
@@ -339,14 +395,27 @@
     "Hunny Dew Me": "Honey Dew Me",
     "Indian Spiced App": "Indian Spiced Apple",
     "P Spice": "Peach Spice",
-    "Timisue": "Tiramisu"
+    "Timisue": "Tiramisu",
+    "Fuzzy Naval": "Fuzzy Navel",
+    "Pommegranite": "Pomegranate",
+    "Mint Colussus": "Mint Colossus",
+    "XSE on the Beach": "Sex On The Beach"
   },
   "Starline": {
-    "Blue Cramp": "Blue Crump"
+    "Blue Cramp": "Blue Crump",
+    "Pinapple": "Pineapple"
+  },
+  "Tangiers": {
+    "Prince of Gray": "Prince of Grey",
+    "Experiment": "Experimint",
+    "Extreme Experiment": "Extreme Experimint",
+    "Liquorice": "Licorice",
+    "Peach Ice Tea": "Peach Iced Tea"
   },
   "Theo": {
     "Grap Jell-Y": "Grape Jelly",
     "Cofeetofee": "Coffeetoffee",
-    "Sacret Garden": "Secret Garden"
+    "Sacret Garden": "Secret Garden",
+    "Wild Rapsi": "Wild Raspi"
   }
 }

@@ -2,6 +2,13 @@
 
 What changed in each version of [Shisha Diary](https://tabak.stotak.cz). The version you are using is at the bottom of the sidebar, on a phone at the bottom of Settings.
 
+## 0.4.7
+
+*29 December 2026*
+
+- Expanded the built-in tobacco catalog (Overdose, Dogma, Duft, Trifecta Blonde, Hide Dark, plus expanded Nakhla, Nash, Hide Blonde and BlackBurn Shock flavors).
+- Fixed catalog spelling errors and duplicates across 17 brands while keeping old spellings and Czech/EU pack names (including `BlackBurn Shock Green` → `Apple Shock` and `Hide Watermelo` → `Watermelio`) linked as aliases.
+
 ## 0.4.6
 
 *27 December 2026*

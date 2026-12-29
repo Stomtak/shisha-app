@@ -42,6 +42,8 @@ describe('alias list', () => {
   it('finds the printed name when searching for the original', () => {
     const catalog = buildCatalog(lines as CatalogLine[], []);
     expect(searchFlavors(catalog, 'Darkside', 'lemon blast').map((f) => f.flavor)).toContain('Lm Blast');
+    expect(searchFlavors(catalog, 'BlackBurn', 'shock green').map((f) => f.flavor)).toContain('Apple Shock');
+    expect(searchFlavors(catalog, 'Hide', 'watermelo').map((f) => f.flavor)).toContain('Watermelio');
   });
 });
 
