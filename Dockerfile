@@ -18,6 +18,7 @@ FROM joseluisq/static-web-server:2
 ENV SERVER_PORT=8080 \
     SERVER_ROOT=/public \
     SERVER_PAGE_FALLBACK=/public/index.html \
+    SERVER_CONFIG_FILE=/etc/sws.toml \
     SERVER_COMPRESSION=false \
     SERVER_COMPRESSION_STATIC=false \
     SERVER_HEALTH=true \
@@ -26,6 +27,7 @@ ENV SERVER_PORT=8080 \
     SERVER_THREADS_MULTIPLIER=1 \
     SERVER_MAX_BLOCKING_THREADS=4
 
+COPY sws.toml /etc/sws.toml
 COPY --from=builder /app/dist /public
 
 EXPOSE 8080

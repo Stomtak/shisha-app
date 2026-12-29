@@ -2,6 +2,12 @@
 
 What changed in each version of [Shisha Diary](https://tabak.stotak.cz). The version you are using is at the bottom of the sidebar, on a phone at the bottom of Settings.
 
+## 0.4.7.1
+
+*29 December 2026*
+
+- Add HTTP security response headers (`Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) to the Docker static server config (`sws.toml`) with zero server-side telemetry.
+
 ## 0.4.7
 
 *29 December 2026*
