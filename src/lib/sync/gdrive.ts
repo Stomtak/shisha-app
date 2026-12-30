@@ -248,7 +248,7 @@ export class GoogleDriveSyncProvider implements CloudSyncProvider {
 
   private async findFileId(token: string): Promise<string | null> {
     if (this.fileId) return this.fileId;
-    const q = encodeURIComponent(`name='${this.fileName.replace(/'/g, "\\'")}' and trashed=false`);
+    const q = encodeURIComponent(`name='${this.fileName.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}' and trashed=false`);
     const res = await driveFetch(
       'list',
       `https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,name,modifiedTime)`,

@@ -1,9 +1,27 @@
 import type { AppSettings } from '../types/shisha';
 
-/** Belong to one device. Changing them must not make the rest of its settings look newer. */
-const DEVICE_KEYS = ['webdav', 'gdrive', 'syncProvider', 'autoSyncEnabled', 'hiddenHere'];
-const BOOKKEEPING = ['updatedAt', 'changedAt', 'baseAt'];
-const isShared = (key: string) => !DEVICE_KEYS.includes(key) && !BOOKKEEPING.includes(key);
+/** Explicit allowlist of settings synced across devices (excludes device-local and bookkeeping keys). */
+const SHARED_KEYS = new Set<string>([
+  'stashMode',
+  'lowStockGrams',
+  'authorName',
+  'alarmTone',
+  'alarmVolume',
+  'keepScreenAwake',
+  'speakAlarms',
+  'speechLanguage',
+  'ratingScale',
+  'bowls',
+  'hiddenBowlTypes',
+  'leafPreference',
+  'hiddenFeatures',
+  'lastBowlGrams',
+  'sessionTimerId',
+  'defaultRoutineId',
+  'currency',
+  'staleAfterDays',
+]);
+const isShared = (key: string) => SHARED_KEYS.has(key);
 
 const latest = (...times: string[]) => times.reduce((a, b) => (b > a ? b : a), '');
 

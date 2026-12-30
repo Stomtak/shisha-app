@@ -61,7 +61,20 @@ function emptyData() {
   };
 }
 
+const WEBDAV_TIMEOUT_MS = 15_000;
+let lastWebdavEtag = null;
+
+function assertSafeWebdavUrl(rawUrl) {
+  const parsed = new URL(rawUrl);
+  const isLocal = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]';
+  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLocal)) {
+    throw new Error('SHISHA_WEBDAV_URL must use https:// (http:// is allowed only for localhost).');
+  }
+  return parsed;
+}
+
 function webdavTargetUrl() {
+  assertSafeWebdavUrl(WEBDAV_URL);
   const base = WEBDAV_URL.replace(/\/+$/, '');
   const path = WEBDAV_PATH.startsWith('/') ? WEBDAV_PATH : `/${WEBDAV_PATH}`;
   return `${base}${path}`;
@@ -77,9 +90,16 @@ function webdavHeaders() {
 
 async function loadData() {
   if (WEBDAV_URL) {
-    const res = await fetch(webdavTargetUrl(), { headers: webdavHeaders() });
-    if (res.status === 404) return emptyData();
+    const res = await fetch(webdavTargetUrl(), {
+      headers: webdavHeaders(),
+      signal: AbortSignal.timeout(WEBDAV_TIMEOUT_MS),
+    });
+    if (res.status === 404) {
+      lastWebdavEtag = null;
+      return emptyData();
+    }
     if (!res.ok) throw new Error(`WebDAV GET failed (${res.status} ${res.statusText})`);
+    lastWebdavEtag = res.headers.get('etag');
     const parsed = await res.json();
     return { ...emptyData(), ...parsed };
   }
@@ -102,15 +122,22 @@ async function saveData(data) {
   );
 
   if (WEBDAV_URL) {
+    const headers = {
+      ...webdavHeaders(),
+      'Content-Type': 'application/json; charset=utf-8',
+    };
+    if (lastWebdavEtag) headers['If-Match'] = lastWebdavEtag;
     const res = await fetch(webdavTargetUrl(), {
       method: 'PUT',
-      headers: {
-        ...webdavHeaders(),
-        'Content-Type': 'application/json; charset=utf-8',
-      },
+      headers,
       body: payload,
+      signal: AbortSignal.timeout(WEBDAV_TIMEOUT_MS),
     });
+    if (res.status === 412) {
+      throw new Error('WebDAV PUT rejected (412 Precondition Failed): remote file changed concurrently; reload and retry.');
+    }
     if (!res.ok) throw new Error(`WebDAV PUT failed (${res.status} ${res.statusText})`);
+    lastWebdavEtag = res.headers.get('etag') || lastWebdavEtag;
     return;
   }
 
@@ -269,8 +296,8 @@ server.tool(
     const data = await loadData();
     const mode = data.settings?.stashMode || 'checkmark';
     const available = data.tobaccos.filter((t) => isInStash(t, mode));
-    const tags = {};
-    const brands = {};
+    const tags = Object.create(null);
+    const brands = Object.create(null);
     for (const t of available) {
       brands[t.brand] = (brands[t.brand] || 0) + 1;
       for (const tag of t.tags || []) {
