@@ -279,5 +279,21 @@ describe('import', () => {
     const mergedReverse = mergeShishaData(devB, devA);
     expect(mergedReverse.routineState).toEqual({ progress: null, updatedAt: t2 });
     expect(mergedReverse.activeTimersState).toEqual({ timers: [], updatedAt: t2 });
+
+    // Preserves in_progress status and inProgressSince across normalization/sync
+    const inProgTimer = {
+      ...activeTimer,
+      remainingSeconds: 0,
+      endsAt: null,
+      inProgressSince: now,
+      status: 'in_progress' as const,
+    };
+    const synced = normalizeData(
+      json(diary({ activeTimersState: { timers: [inProgTimer], updatedAt: t2 } })),
+    );
+    expect(synced.activeTimersState?.timers[0]).toMatchObject({
+      status: 'in_progress',
+      inProgressSince: now,
+    });
   });
 });

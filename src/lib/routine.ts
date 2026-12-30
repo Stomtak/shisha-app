@@ -136,6 +136,7 @@ export function timerOf(
       t.runId === started.run &&
       (!started.first || t.step.id === started.first) &&
       t.status !== 'ringing' &&
+      t.status !== 'in_progress' &&
       t.round <= 1,
   );
   if (local) return local;

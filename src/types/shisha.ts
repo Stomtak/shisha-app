@@ -281,7 +281,8 @@ export interface ActiveTimer {
   remainingSeconds: number;
   endsAt: number | null; // epoch ms when running
   finishedAt?: number | null; // epoch ms when it reached 0
-  status: 'running' | 'paused' | 'ringing';
+  inProgressSince?: number; // epoch ms when moved to the between-step
+  status: 'running' | 'paused' | 'ringing' | 'in_progress';
   round: number;
   spawnedBranches: boolean;
   /** What "Done" replaced with this timer, so that it can be taken back (local only) */

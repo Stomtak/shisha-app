@@ -93,7 +93,14 @@ describe('steps that wait', () => {
     const p = begun('coals', 'pack', 'cover', 'water');
     expect(currentStep(r, p, [timer()])).toBeUndefined();
     expect(nextUp(r, p, [timer()])).toMatchObject({ step: { id: 'heat' }, block: { step: { id: 'coals' }, seconds: 40 } });
-    for (const over of [[], [timer({ status: 'ringing' })], [timer({ round: 2 })], [timer({ step: { ...timer().step, id: 't2' } })], [timer({ runId: 'other' })]])
+    for (const over of [
+      [],
+      [timer({ status: 'ringing' })],
+      [timer({ status: 'in_progress', remainingSeconds: 0 })],
+      [timer({ round: 2 })],
+      [timer({ step: { ...timer().step, id: 't2' } })],
+      [timer({ runId: 'other' })],
+    ])
       expect(currentStep(r, p, over)?.id).toBe('heat');
     expect(currentStep(r, p, [timer({ status: 'paused' })])).toBeUndefined();
   });
@@ -102,6 +109,7 @@ describe('steps that wait', () => {
     const p = begun('coals', 'pack', 'cover', 'water');
     expect(newlyRung(p, [timer()])).toEqual([]);
     expect(newlyRung(p, [timer({ status: 'ringing' })])).toEqual(['coals']);
+    expect(newlyRung(p, [timer({ status: 'in_progress', remainingSeconds: 0 })])).toEqual(['coals']);
     const kept = { ...p, rung: ['coals'] };
     expect(newlyRung(kept, [])).toEqual([]);
     expect(currentStep(r, kept, [timer()])?.id).toBe('heat');

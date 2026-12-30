@@ -284,7 +284,11 @@ export function RoutineRunner({
               >
                 <span className="min-w-0 truncate text-zinc-300">{t.step.label}</span>
                 <span className="shrink-0 font-semibold tabular-nums text-amber-300">
-                  {t.status === 'ringing' ? 'Finished' : formatSeconds(t.remainingSeconds)}
+                  {t.status === 'ringing'
+                    ? 'Finished'
+                    : t.status === 'in_progress'
+                      ? 'In progress'
+                      : formatSeconds(t.remainingSeconds)}
                 </span>
               </li>
             ))}

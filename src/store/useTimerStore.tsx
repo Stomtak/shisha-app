@@ -123,6 +123,18 @@ export function upcomingSteps(timer: ActiveTimer): TimerStep[] {
   return stepsAfter(timer.step, timer.chain ?? [timer.step]);
 }
 
+/** True when confirming this timer starts another step or round. */
+export function hasFollowUp(timer: ActiveTimer): boolean {
+  return timer.step.loop || upcomingSteps(timer).length > 0;
+}
+
+/** Ringing first, then in progress, then the one that ends soonest, paused ones last. */
+export function timerOrder(t: ActiveTimer): number {
+  if (t.status === 'ringing') return -2;
+  if (t.status === 'in_progress') return -1;
+  return t.status === 'running' ? t.remainingSeconds : Infinity;
+}
+
 /** The earlier step this timer goes back to, if any. */
 export function backStep(timer: ActiveTimer): TimerStep | undefined {
   if (timer.step.loop || !timer.step.backTo) return undefined;
@@ -168,8 +180,9 @@ function advance(timers: ActiveTimer[], target: ActiveTimer, repeat: boolean, no
   return timers.flatMap((t): ActiveTimer[] => {
     if (t.id === target.id) {
       if (!repeat) return started;
+      const { inProgressSince: _ips, ...rest } = t;
       const again: ActiveTimer = {
-        ...t,
+        ...rest,
         ...run,
         remainingSeconds: t.durationSeconds,
         endsAt: now + t.durationSeconds * 1000,
@@ -185,6 +198,30 @@ function advance(timers: ActiveTimer[], target: ActiveTimer, repeat: boolean, no
     if (replaced.includes(t)) return [];
     return [{ ...t, rounds }];
   });
+}
+
+/** Moves a timer to the between-step before starting what comes next. */
+export function markInProgressAt(timers: ActiveTimer[], id: string, now: number): ActiveTimer[] {
+  const target = timers.find((t) => t.id === id);
+  if (!target || target.status === 'in_progress' || !hasFollowUp(target)) return timers;
+  // Early in-progress can revert to the running/paused clock; silencing a ringing alarm should not re-ring on undo.
+  const undo =
+    target.status === 'ringing'
+      ? target.undo
+      : { group: crypto.randomUUID(), before: [limitUndo(target, MAX_UNDO - 1)] };
+  return timers.map((t) =>
+    t.id === id
+      ? {
+          ...t,
+          remainingSeconds: 0,
+          endsAt: null,
+          finishedAt: t.finishedAt ?? now,
+          inProgressSince: now,
+          status: 'in_progress' as const,
+          undo,
+        }
+      : t,
+  );
 }
 
 /** "Done", also before the time is up. */
@@ -246,6 +283,7 @@ export function cloneSteps(steps: TimerStep[]): TimerStep[] {
 interface TimerContextValue {
   timers: ActiveTimer[];
   ringingTimers: ActiveTimer[];
+  inProgressTimers: ActiveTimer[];
   wakeLockActive: boolean;
   startFromPreset: (preset: Pick<TimerPreset, 'name' | 'steps'> & Partial<TimerPreset>) => string;
   /** Removes everything one start of a preset has running. */
@@ -255,6 +293,7 @@ interface TimerContextValue {
   pauseTimer: (id: string) => void;
   resumeTimer: (id: string) => void;
   adjustTimerSeconds: (id: string, deltaSeconds: number) => void;
+  markInProgress: (id: string) => void;
   acknowledgeTimer: (id: string) => void;
   /** Goes back to the step before this timer. Only for timers with `undo`. */
   revertTimer: (id: string) => void;
@@ -292,7 +331,10 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
 
   // Persist active timers to localStorage whenever list structure or status changes
   const persistenceKey = timers
-    .map((t) => `${t.id}:${t.status}:${t.endsAt ?? ''}:${t.finishedAt ?? ''}:${t.round}:${t.remainingSeconds}:${t.spawnedBranches}`)
+    .map(
+      (t) =>
+        `${t.id}:${t.status}:${t.endsAt ?? ''}:${t.finishedAt ?? ''}:${t.inProgressSince ?? ''}:${t.round}:${t.remainingSeconds}:${t.spawnedBranches}`,
+    )
     .join('|');
 
   useEffect(() => {
@@ -328,7 +370,10 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const ringingTimers = timers.filter((t) => t.status === 'ringing');
-  const hasActiveTimers = timers.some((t) => t.status === 'running' || t.status === 'ringing');
+  const inProgressTimers = timers.filter((t) => t.status === 'in_progress');
+  const hasActiveTimers = timers.some(
+    (t) => t.status === 'running' || t.status === 'ringing' || t.status === 'in_progress',
+  );
 
   // Done and Stop silence everything at once, then whatever still rings starts again
   const [ringRestarts, restartRinging] = useReducer((n: number) => n + 1, 0);
@@ -482,7 +527,7 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
       const now = Date.now();
       updateAndSync((prev) =>
         prev.map((t) => {
-          if (t.id !== id || t.status === 'ringing') return t;
+          if (t.id !== id || t.status === 'ringing' || t.status === 'in_progress') return t;
           const nextRemaining = Math.max(5, t.remainingSeconds + deltaSeconds);
           const nextDuration = Math.max(t.durationSeconds, nextRemaining);
           return {
@@ -514,6 +559,18 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
     lastClickRef.current = now;
     return false;
   };
+
+  const markInProgress = useCallback(
+    (id: string) => {
+      if (isDoubleClick()) return;
+      const now = Date.now();
+      alarmEngine.stopRinging();
+      alarmEngine.unlock();
+      updateAndSync((prev) => markInProgressAt(prev, id, now));
+      restartRinging();
+    },
+    [updateAndSync],
+  );
 
   const acknowledgeTimer = useCallback(
     (id: string) => {
@@ -570,17 +627,17 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
       alarmEngine.unlock();
       const now = Date.now();
       updateAndSync((prev) =>
-        prev.map((t) =>
-          t.id === id
-            ? {
-                ...t,
-                remainingSeconds: t.durationSeconds,
-                endsAt: now + t.durationSeconds * 1000,
-                finishedAt: null,
-                status: 'running',
-              }
-            : t,
-        ),
+        prev.map((t) => {
+          if (t.id !== id) return t;
+          const { inProgressSince: _ips, ...rest } = t;
+          return {
+            ...rest,
+            remainingSeconds: t.durationSeconds,
+            endsAt: now + t.durationSeconds * 1000,
+            finishedAt: null,
+            status: 'running',
+          };
+        }),
       );
     },
     [updateAndSync],
@@ -591,6 +648,7 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
       value={{
         timers,
         ringingTimers,
+        inProgressTimers,
         wakeLockActive,
         startFromPreset,
         stopRun,
@@ -599,6 +657,7 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
         pauseTimer,
         resumeTimer,
         adjustTimerSeconds,
+        markInProgress,
         acknowledgeTimer,
         revertTimer,
         triggerNextSteps,
@@ -615,6 +674,17 @@ export function useTimers(): TimerContextValue {
   const ctx = useContext(TimerContext);
   if (!ctx) throw new Error('useTimers must be used within TimerProvider');
   return ctx;
+}
+
+export function useTimerClock(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [active]);
+  return now;
 }
 
 export function formatSeconds(totalSeconds: number): string {

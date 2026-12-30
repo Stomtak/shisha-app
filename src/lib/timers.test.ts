@@ -4,10 +4,14 @@ import {
   backStep,
   cloneSteps,
   doneLabel,
+  hasFollowUp,
   loadPersistedTimers,
+  markInProgressAt,
+  reconcileTimersAt,
   revertAt,
   skipAheadAt,
   startChain,
+  timerOrder,
   type ActiveTimer,
 } from '../store/useTimerStore';
 import type { TimerStep } from '../types/shisha';
@@ -105,6 +109,95 @@ describe('done early and taken back', () => {
   it('does nothing without a step to go back to', () => {
     const start = startChain([step('a')], 0);
     expect(revertAt(start, start[0].id, 0)).toBe(start);
+  });
+});
+
+describe('in-progress between step', () => {
+  it('moves a ringing chained timer to in_progress before starting the next step', () => {
+    const start = startChain([step('coals', { durationSeconds: 600, nextSteps: [step('bowl', { durationSeconds: 420 })] })], 0);
+    expect(hasFollowUp(start[0])).toBe(true);
+
+    const ringing = reconcileTimersAt(start, 600_000);
+    expect(ringing[0].status).toBe('ringing');
+
+    // Silencing the alarm puts coals in progress; bowl has NOT started yet
+    const inProg = markInProgressAt(ringing, ringing[0].id, 610_000);
+    expect(show(inProg)).toEqual(['coals 1']);
+    expect(inProg[0]).toMatchObject({
+      status: 'in_progress',
+      remainingSeconds: 0,
+      endsAt: null,
+      finishedAt: 600_000,
+      inProgressSince: 610_000,
+      undo: undefined,
+    });
+    // Does not ring again as time passes
+    expect(reconcileTimersAt(inProg, 900_000)).toBe(inProg);
+
+    // After putting coals in the HMD, Done starts bowl from now (730s), not from 600s
+    const bowl = acknowledgeAt(inProg, inProg[0].id, 730_000);
+    expect(show(bowl)).toEqual(['bowl 1']);
+    expect(bowl[0]).toMatchObject({ status: 'running', endsAt: 730_000 + 420_000 });
+
+    // Undoing bowl returns to coals in_progress (silent), not ringing
+    const back = revertAt(bowl, bowl[0].id, 740_000);
+    expect(back[0]).toMatchObject({ status: 'in_progress', inProgressSince: 610_000 });
+  });
+
+  it('clears inProgressSince when a repeating timer starts its next round', () => {
+    const start = startChain([step('ash', { durationSeconds: 900, loop: true })], 0);
+    const ringing = reconcileTimersAt(start, 900_000);
+    const inProg = markInProgressAt(ringing, ringing[0].id, 910_000);
+    expect(inProg[0]).toMatchObject({ status: 'in_progress', inProgressSince: 910_000 });
+
+    const round2 = acknowledgeAt(inProg, inProg[0].id, 960_000);
+    expect(show(round2)).toEqual(['ash 2']);
+    expect(round2[0].status).toBe('running');
+    expect(round2[0].endsAt).toBe(960_000 + 900_000);
+    expect(round2[0].inProgressSince).toBeUndefined();
+  });
+
+  it('lets an early in-progress transition be undone back to the running clock', () => {
+    const min = 60_000;
+    const start = startChain([step('coals', { durationSeconds: 600, nextSteps: [step('bowl')] })], 0);
+    const inProg = markInProgressAt(start, start[0].id, 5 * min);
+    expect(inProg[0].status).toBe('in_progress');
+    expect(inProg[0].undo?.before[0].status).toBe('running');
+
+    // Undo from bowl -> coals in_progress -> coals running with 4 min left
+    const bowl = acknowledgeAt(inProg, inProg[0].id, 5.5 * min);
+    const backToInProg = revertAt(bowl, bowl[0].id, 5.8 * min);
+    expect(backToInProg[0].status).toBe('in_progress');
+    const backToRunning = revertAt(backToInProg, backToInProg[0].id, 6 * min);
+    expect(backToRunning[0]).toMatchObject({ status: 'running', remainingSeconds: 4 * 60, endsAt: 10 * min });
+  });
+
+  it('ignores solo timers without a follow-up and timers already in progress', () => {
+    const solo = startChain([step('solo')], 0);
+    expect(hasFollowUp(solo[0])).toBe(false);
+    expect(markInProgressAt(solo, solo[0].id, 10_000)).toBe(solo);
+
+    const chained = startChain([step('a', { nextSteps: [step('b')] })], 0);
+    const inProg = markInProgressAt(chained, chained[0].id, 10_000);
+    expect(markInProgressAt(inProg, inProg[0].id, 20_000)).toBe(inProg);
+  });
+
+  it('sorts ringing, then in_progress, then running soonest, then paused', () => {
+    const [base] = startChain([step('a')], 0);
+    const list: ActiveTimer[] = [
+      { ...base, id: 'paused', status: 'paused', remainingSeconds: 10 },
+      { ...base, id: 'slow', status: 'running', remainingSeconds: 120 },
+      { ...base, id: 'inprog', status: 'in_progress', remainingSeconds: 0 },
+      { ...base, id: 'fast', status: 'running', remainingSeconds: 30 },
+      { ...base, id: 'ring', status: 'ringing', remainingSeconds: 0 },
+    ];
+    expect(list.sort((a, b) => timerOrder(a) - timerOrder(b)).map((t) => t.id)).toEqual([
+      'ring',
+      'inprog',
+      'fast',
+      'slow',
+      'paused',
+    ]);
   });
 });
 

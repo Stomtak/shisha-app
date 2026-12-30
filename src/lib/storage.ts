@@ -285,7 +285,7 @@ function mergeRoutineState(local?: RoutineState, remote?: RoutineState): Routine
   return remote.updatedAt > local.updatedAt ? remote : local;
 }
 
-const VALID_TIMER_STATUS = new Set(['running', 'paused', 'ringing']);
+const VALID_TIMER_STATUS = new Set(['running', 'paused', 'ringing', 'in_progress']);
 
 function repairActiveTimer(raw: unknown): ActiveTimer | null {
   if (!isRecord(raw) || typeof raw.id !== 'string' || !isRecord(raw.step) || typeof raw.step.label !== 'string') {
@@ -298,7 +298,11 @@ function repairActiveTimer(raw: unknown): ActiveTimer | null {
   const remainingSeconds = Math.max(0, Math.round(Number(raw.remainingSeconds) || 0));
   const endsAt = typeof raw.endsAt === 'number' && Number.isFinite(raw.endsAt) ? raw.endsAt : null;
   const finishedAt = typeof raw.finishedAt === 'number' && Number.isFinite(raw.finishedAt) ? raw.finishedAt : null;
-  const { undo: _undo, ...rest } = raw as unknown as ActiveTimer;
+  const inProgressSince =
+    typeof raw.inProgressSince === 'number' && Number.isFinite(raw.inProgressSince)
+      ? raw.inProgressSince
+      : undefined;
+  const { undo: _undo, inProgressSince: _ips, ...rest } = raw as unknown as ActiveTimer;
   return {
     ...rest,
     chain: Array.isArray(raw.chain) ? (raw.chain as TimerStep[]) : undefined,
@@ -306,6 +310,7 @@ function repairActiveTimer(raw: unknown): ActiveTimer | null {
     remainingSeconds,
     endsAt,
     finishedAt,
+    ...(inProgressSince !== undefined ? { inProgressSince } : {}),
     status,
     round: Math.max(1, Math.round(Number(raw.round) || 1)),
     spawnedBranches: Boolean(raw.spawnedBranches),

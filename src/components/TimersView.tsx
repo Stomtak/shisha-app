@@ -7,6 +7,7 @@ import {
   Edit3,
   Flame,
   GitBranch,
+  Hourglass,
   Link2,
   Pause,
   Play,
@@ -30,7 +31,9 @@ import {
   countTreeSteps,
   doneLabel,
   formatSeconds,
+  hasFollowUp,
   upcomingSteps,
+  useTimerClock,
   useTimers,
 } from '../store/useTimerStore';
 import type { TimerPreset, TimerStep } from '../types/shisha';
@@ -166,18 +169,22 @@ export function TimersView() {
   const { data, upsertTimerPreset, deleteTimerPreset } = useShishaStore();
   const {
     timers,
+    ringingTimers,
+    inProgressTimers,
     wakeLockActive,
     startFromPreset,
     startCustom,
     pauseTimer,
     resumeTimer,
     adjustTimerSeconds,
+    markInProgress,
     acknowledgeTimer,
     revertTimer,
     triggerNextSteps,
     dismissTimer,
     resetTimer,
   } = useTimers();
+  const now = useTimerClock(ringingTimers.length > 0 || inProgressTimers.length > 0);
 
   const [quickName, setQuickName] = useState('Ash Coals');
   const [quickMinutes, setQuickMinutes] = useState('15');
@@ -268,11 +275,14 @@ export function TimersView() {
               const step = timer.step;
               const nextSteps = upcomingSteps(timer);
               const back = backStep(timer);
-              const progress =
-                timer.durationSeconds > 0
+              const isRinging = timer.status === 'ringing';
+              const isInProgress = timer.status === 'in_progress';
+              const follows = hasFollowUp(timer);
+              const progress = isInProgress
+                ? 100
+                : timer.durationSeconds > 0
                   ? ((timer.durationSeconds - timer.remainingSeconds) / timer.durationSeconds) * 100
                   : 100;
-              const isRinging = timer.status === 'ringing';
 
               return (
                 <div
@@ -280,7 +290,9 @@ export function TimersView() {
                   className={`rounded-2xl border p-4 transition ${
                     isRinging
                       ? 'animate-pulse border-rose-500 bg-rose-950/40 shadow-lg shadow-rose-950/50'
-                      : 'border-zinc-800 bg-zinc-900/80'
+                      : isInProgress
+                        ? 'border-amber-500/70 bg-amber-950/30 shadow-md shadow-amber-950/30'
+                        : 'border-zinc-800 bg-zinc-900/80'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -288,6 +300,8 @@ export function TimersView() {
                       <div className="flex items-center gap-1.5">
                         {isRinging ? (
                           <BellRing className="h-4 w-4 text-rose-400" />
+                        ) : isInProgress ? (
+                          <Hourglass className="h-4 w-4 text-amber-400" />
                         ) : (
                           <Flame className="h-4 w-4 text-amber-400" />
                         )}
@@ -300,6 +314,11 @@ export function TimersView() {
                           </span>
                         )}
                         <span>Round {timer.round}</span>
+                        {isInProgress && (
+                          <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-medium text-amber-300">
+                            In progress
+                          </span>
+                        )}
                         {step.loop && (
                           <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-300">
                             <Repeat className="h-3 w-3" /> Repeats
@@ -314,13 +333,28 @@ export function TimersView() {
                     </div>
 
                     <div className="text-right">
-                      <div className="font-mono text-3xl font-bold tracking-tight text-zinc-100">
-                        {formatSeconds(timer.remainingSeconds)}
-                      </div>
-                      {isRinging && timer.finishedAt && Date.now() - timer.finishedAt > 5000 && (
-                        <div className="text-[11px] font-medium text-rose-300">
-                          Finished {formatSeconds(Math.floor((Date.now() - timer.finishedAt) / 1000))} ago
-                        </div>
+                      {isInProgress ? (
+                        <>
+                          <div className="text-xs font-semibold uppercase tracking-wider text-amber-300">
+                            In progress
+                          </div>
+                          {timer.inProgressSince !== undefined && (
+                            <div className="mt-0.5 font-mono text-2xl font-bold tracking-tight text-zinc-100 tabular-nums">
+                              +{formatSeconds(Math.max(0, Math.floor((now - timer.inProgressSince) / 1000)))}
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <div className="font-mono text-3xl font-bold tracking-tight text-zinc-100">
+                            {formatSeconds(timer.remainingSeconds)}
+                          </div>
+                          {isRinging && timer.finishedAt && now - timer.finishedAt > 5000 && (
+                            <div className="text-[11px] font-medium text-rose-300">
+                              Finished {formatSeconds(Math.floor((now - timer.finishedAt) / 1000))} ago
+                            </div>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>
@@ -367,6 +401,35 @@ export function TimersView() {
                     )}
                     {isRinging ? (
                       <>
+                        {follows ? (
+                          <button
+                            type="button"
+                            onClick={() => markInProgress(timer.id)}
+                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-3 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-400"
+                          >
+                            <Hourglass className="h-4 w-4" />
+                            In progress
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => acknowledgeTimer(timer.id)}
+                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
+                          >
+                            <Check className="h-4 w-4" />
+                            {doneLabel(timer)}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => dismissTimer(timer.id)}
+                          className="inline-flex items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800"
+                        >
+                          <Square className="h-3.5 w-3.5" /> Stop
+                        </button>
+                      </>
+                    ) : isInProgress ? (
+                      <>
                         <button
                           type="button"
                           onClick={() => acknowledgeTimer(timer.id)}
@@ -374,6 +437,24 @@ export function TimersView() {
                         >
                           <Check className="h-4 w-4" />
                           {doneLabel(timer)}
+                        </button>
+                        {step.loop && nextSteps.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => triggerNextSteps(timer.id)}
+                            className="inline-flex items-center gap-1 rounded-xl border border-zinc-800 px-2.5 py-2 text-xs text-violet-300 hover:bg-zinc-800"
+                            title="Skip ahead and start next step(s)"
+                          >
+                            <SkipForward className="h-3.5 w-3.5" /> Next
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => resetTimer(timer.id)}
+                          className="inline-flex items-center gap-1 rounded-xl border border-zinc-800 px-2.5 py-2 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+                          title="Restart current timer"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" /> Reset
                         </button>
                         <button
                           type="button"
@@ -385,14 +466,25 @@ export function TimersView() {
                       </>
                     ) : (
                       <>
-                        <button
-                          type="button"
-                          onClick={() => acknowledgeTimer(timer.id)}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600/20 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-600/40"
-                        >
-                          <Check className="h-4 w-4" />
-                          {doneLabel(timer)}
-                        </button>
+                        {follows ? (
+                          <button
+                            type="button"
+                            onClick={() => markInProgress(timer.id)}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/20 px-3 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-500/35"
+                          >
+                            <Hourglass className="h-3.5 w-3.5" />
+                            In progress
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => acknowledgeTimer(timer.id)}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600/20 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-600/40"
+                          >
+                            <Check className="h-4 w-4" />
+                            {doneLabel(timer)}
+                          </button>
+                        )}
                         {timer.status === 'running' ? (
                           <button
                             type="button"
